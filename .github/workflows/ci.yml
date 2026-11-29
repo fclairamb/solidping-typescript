@@ -103,7 +103,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm pack --pack-destination "$RUNNER_TEMP/pack"
+      - run: mkdir -p "$RUNNER_TEMP/pack" && npm pack --pack-destination "$RUNNER_TEMP/pack"
       - name: The tarball installs and imports
         run: |
           mkdir "$RUNNER_TEMP/check" && cd "$RUNNER_TEMP/check"

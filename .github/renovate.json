@@ -1,70 +1,42 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
-  ],
+  "extends": ["config:recommended"],
   "prConcurrentLimit": 1,
   "packageRules": [
     {
       "description": "Minor/patch/digest: automerge with squash",
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "digest"
-      ],
-      "addLabels": [
-        "deps"
-      ],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "addLabels": ["deps"],
       "automerge": true,
       "automergeType": "pr",
       "automergeStrategy": "squash",
       "platformAutomerge": true
     },
     {
-      "matchManagers": [
-        "npm"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "npm dependencies (non-major)"
     },
     {
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "github-actions (non-major)"
     },
     {
       "description": "Major updates: no automerge",
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "addLabels": [
-        "deps"
-      ],
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["deps"],
       "automerge": false
     },
     {
       "description": "The node version pinned in CI and in the package metadata is the SDK's supported minimum (fclairamb/solidping#1117, Minimum versions): raising it is a breaking change, done by hand when the minimum reaches its end of life. The 'latest' CI job follows the newest release on its own.",
-      "matchDepNames": [
-        "node"
-      ],
+      "matchDepNames": ["node"],
       "enabled": false
     },
     {
       "description": "A SolidPing release (Makefile SOLIDPING_VERSION): its PR regenerates the SDK in CI. Never automerged, whatever the update type: review the public surface before it ships. Must stay AFTER the automerge rules: the last matching rule wins.",
-      "matchDepNames": [
-        "fclairamb/solidping"
-      ],
-      "addLabels": [
-        "solidping-bump"
-      ],
+      "matchDepNames": ["fclairamb/solidping"],
+      "addLabels": ["solidping-bump"],
       "semanticCommitType": "feat",
       "semanticCommitScope": "api",
       "automerge": false
@@ -74,9 +46,7 @@
     {
       "customType": "regex",
       "description": "The SolidPing version the SDK is generated from",
-      "managerFilePatterns": [
-        "/(^|/)Makefile$/"
-      ],
+      "managerFilePatterns": ["/(^|/)Makefile$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\s+[A-Z_]+ = (?<currentValue>\\S+)"
       ]
