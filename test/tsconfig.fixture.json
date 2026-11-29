@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["forward-compat.fixture.ts"]
+}

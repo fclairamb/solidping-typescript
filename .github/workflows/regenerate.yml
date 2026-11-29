@@ -1,0 +1,46 @@
+# A Renovate PR that bumps SOLIDPING_VERSION (label `solidping-bump`) only changes the Makefile.
+# Regenerate the code from the new spec and push it to the PR branch, so the tests of ci.yml run
+# the regenerated code against the server image of the same version. When nothing changed, the PR
+# stays a plain version bump.
+#
+# Secrets:
+#   CI_PAT   token used to push, so that the push triggers CI again (a push made with GITHUB_TOKEN
+#            does not).
+name: Regenerate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'solidping-bump') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.CI_PAT || github.token }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: make generate
+      - name: Commit the regenerated code
+        run: |
+          if git diff --quiet -- openapi src/generated; then
+            echo "Nothing to regenerate"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add openapi src/generated
+          git commit -m "chore(api): regenerate from the OpenAPI spec"
+          git push
