@@ -60,7 +60,13 @@
   "packages": {
     ".": {
       "package-name": "solidping",
-      "initial-version": "0.1.0"
+      "initial-version": "0.1.0",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "src/version.ts"
+        }
+      ]
     }
   },
   "bump-minor-pre-major": true
