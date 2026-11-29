@@ -3,8 +3,7 @@
 Official TypeScript SDK for [SolidPing](https://www.solidping.io), for Node, Deno and Bun: manage
 checks, incidents and status pages without writing HTTP calls.
 
-Work in progress, not published yet. The target is described in
-[fclairamb/solidping#1117](https://github.com/fclairamb/solidping/issues/1117).
+[![npm](https://img.shields.io/npm/v/solidping)](https://www.npmjs.com/package/solidping)
 
 ```bash
 npm install solidping
