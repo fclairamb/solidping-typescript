@@ -216,6 +216,11 @@ reference for layout and behaviour, and it already settled facts this spec reuse
    thinner mocking and reporting story than Vitest, which the offline tests barely need (a fake
    `fetch` is a plain function).
 
+## Resolved open questions
+
+1. **Generator:** write a small in-repo generator, `scripts/generate.ts` (run by Node 24 directly, `yaml` as a dev dependency), mirroring `scripts/generate.py` of the Python SDK: interfaces with index signatures, open enum unions and the operation table. Do not use `openapi-typescript`. (autopilot: recommended answer)
+2. **Toolchain:** use `tsc` for the build, `node:test` for the tests, and Biome for lint and format. (autopilot: recommended answer)
+
 ## Closing the issue
 
 This spec closes #4. The implementing PR body **must** carry a `Closes #4` line so the
