@@ -1,0 +1,79 @@
+# release-please keeps a `chore(release): vX.Y.Z` pull request up to date with
+# the changelog of what was merged since the last release, and bumps the
+# version in package.json. Merging that PR tags the version and creates the
+# GitHub release; the `npm` job then publishes the package to npm with
+# trusted publishing (OIDC, no token) and provenance.
+#
+# npm trusted publishing can only be configured on a package that exists:
+# the very first version is published once by hand (`npm publish`), then the
+# package gets the trusted publisher fclairamb/solidping-typescript,
+# workflow release-please.yml, environment npm.
+#
+# Secrets:
+#   CI_PAT   token release-please acts with, so that the release PR gets a CI
+#            run and its merge triggers this workflow again. Without it the
+#            workflow falls back to GITHUB_TOKEN.
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to publish again, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ensure release-please labels exist
+        env:
+          GH_TOKEN: ${{ secrets.CI_PAT || github.token }}
+        run: |
+          gh label create "autorelease: pending" --color ededed --force --repo ${{ github.repository }}
+          gh label create "autorelease: tagged"  --color ededed --force --repo ${{ github.repository }}
+
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.CI_PAT || github.token }}
+
+  npm:
+    needs: release-please
+    if: always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/solidping
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run build
+      - run: npm publish --provenance --access public

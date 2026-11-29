@@ -1,0 +1,34 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "prConcurrentLimit": 2,
+  "customManagers": [
+    {
+      "description": "The SolidPing version the SDK is generated from (Makefile: SOLIDPING_VERSION). Its PR regenerates the code in CI.",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)Makefile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\s+[A-Z_]+ = (?<currentValue>\\S+)"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Minor/patch/digest of the SDK's own dependencies: automerge with squash",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "excludeDepNames": ["fclairamb/solidping"],
+      "addLabels": ["deps"],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "squash",
+      "platformAutomerge": true
+    },
+    {
+      "description": "A SolidPing release: the PR carries the regenerated code, review the public surface before it ships",
+      "matchDepNames": ["fclairamb/solidping"],
+      "addLabels": ["solidping-bump"],
+      "semanticCommitType": "feat",
+      "semanticCommitScope": "api"
+    }
+  ]
+}
