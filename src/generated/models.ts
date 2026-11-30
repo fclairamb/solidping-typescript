@@ -1686,6 +1686,17 @@ export interface CursorPagination {
   [key: string]: unknown;
 }
 
+export interface DeclareIncidentRequest {
+  title: string;
+  severity?: 'critical' | 'major' | 'minor' | (string & {});
+  description?: string;
+  /** Optional check UID or slug the incident is about. */
+  check?: string;
+  /** Optional check group UID or slug. */
+  checkGroup?: string;
+  [key: string]: unknown;
+}
+
 export interface DeleteOrgRequest {
   /** The organization's own slug, retyped as confirmation. Must match the `org` path parameter exactly. */
   slug: string;
@@ -2416,9 +2427,18 @@ export interface IncidentDetail {
   uid: string;
   /** Short per-organization incident reference, rendered as `#42` in the dashboard, Slack and Telegram. Assigned at creation, never reused. */
   number?: number;
+  /** The incident's check. Absent on a declared incident that names no check (`source: declared`). */
   checkUid?: string;
   checkSlug?: string;
   checkName?: string;
+  /** Who opened the incident: `check` (the check pipeline, auto-resolved on recovery) or `declared` (a human, from Slack or the API; only a human resolves it). */
+  source?: 'check' | 'declared' | (string & {});
+  /** Declared incidents only. */
+  severity?: 'critical' | 'major' | 'minor' | (string & {});
+  /** Markdown post-mortem. Returned by the detail endpoint and the post-mortem endpoints only. */
+  postmortem?: string;
+  postmortemUpdatedAt?: string;
+  postmortemUpdatedBy?: string;
   /** What the incident is ABOUT: `check` (an outage), `slo_burn` (an error-budget burn-rate alert) or `degraded` (a check that fails intermittently or answers far slower than usual — the target may well be up right now). */
   kind?: 'check' | 'slo_burn' | 'degraded' | (string & {});
   state?: 'active' | 'resolved' | (string & {});
@@ -2478,6 +2498,12 @@ export interface IncidentInsightsResolution {
 export interface IncidentListResponse {
   data?: Array<IncidentDetail>;
   pagination?: CursorPagination;
+  [key: string]: unknown;
+}
+
+export interface IncidentPostmortemRequest {
+  /** Markdown post-mortem. */
+  postmortem: string;
   [key: string]: unknown;
 }
 
@@ -4250,6 +4276,7 @@ export interface StatusPageSectionSelector {
 /** Per-page display customization. Typed rather than a free-form map; unknown keys are rejected on write (VALIDATION_ERROR). */
 export interface StatusPageSettings {
   availability?: AvailabilitySettings;
+  theme?: ThemeSettings;
   [key: string]: unknown;
 }
 
@@ -4480,6 +4507,30 @@ export interface TestEmailResponse {
   sent: boolean;
   /** Human-readable detail (why it failed, or a success note). */
   message: string;
+  [key: string]: unknown;
+}
+
+/** Structured theme of a status page, rendered by status0 as CSS variables. */
+export interface ThemeSettings {
+  /** Corner radius in px, both modes. */
+  radius?: number;
+  light?: ThemeTokens;
+  dark?: ThemeTokens;
+  [key: string]: unknown;
+}
+
+/** Colour overrides of one mode, each a */
+export interface ThemeTokens {
+  brand?: string;
+  primary?: string;
+  background?: string;
+  foreground?: string;
+  card?: string;
+  cardForeground?: string;
+  border?: string;
+  statusOk?: string;
+  statusWarning?: string;
+  statusError?: string;
   [key: string]: unknown;
 }
 
