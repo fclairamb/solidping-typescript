@@ -94,6 +94,7 @@ import type {
   CreateSupportMessageRequest,
   CreateTokenRequest,
   CreateTokenResponse,
+  DeclareIncidentRequest,
   DeleteOrgRequest,
   Dependency,
   DeviceAuthorizationRequest,
@@ -138,6 +139,7 @@ import type {
   IncidentInsightsDuration,
   IncidentInsightsResolution,
   IncidentListResponse,
+  IncidentPostmortemRequest,
   IncidentPublication,
   IncidentPublicationListResponse,
   IncidentSnoozeRequest,
@@ -622,6 +624,12 @@ export const OPERATIONS = {
     pathParams: [],
     queryParams: ['domain'],
   },
+  declareIncident: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/incidents',
+    pathParams: ['org'],
+    queryParams: [],
+  },
   deleteChannel: {
     method: 'DELETE',
     path: '/api/v1/orgs/{org}/channels/{uid}',
@@ -782,6 +790,12 @@ export const OPERATIONS = {
   downloadFile: {
     method: 'GET',
     path: '/api/v1/orgs/{org}/files/{uid}/content',
+    pathParams: ['org', 'uid'],
+    queryParams: [],
+  },
+  draftIncidentPostmortem: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/incidents/{uid}/postmortem/draft',
     pathParams: ['org', 'uid'],
     queryParams: [],
   },
@@ -2015,6 +2029,12 @@ export const OPERATIONS = {
     pathParams: ['org', 'uid'],
     queryParams: [],
   },
+  updateIncidentPostmortem: {
+    method: 'PUT',
+    path: '/api/v1/orgs/{org}/incidents/{uid}/postmortem',
+    pathParams: ['org', 'uid'],
+    queryParams: [],
+  },
   updateMaintenanceWindow: {
     method: 'PATCH',
     path: '/api/v1/orgs/{org}/maintenance-windows/{uid}',
@@ -2478,6 +2498,10 @@ export type CustomDomainAllowedQuery = {
   domain: string;
 };
 
+export type DeclareIncidentBody = DeclareIncidentRequest;
+
+export type DeclareIncidentResponse = IncidentDetail;
+
 export type DeleteOrgBody = DeleteOrgRequest;
 
 export type DeleteOrgResponse = LoginResponse;
@@ -2499,6 +2523,8 @@ export type DismissDiscoveredGroupQuery = {
   /** Restrict the dismissal to one scan */
   jobUid?: string;
 };
+
+export type DraftIncidentPostmortemResponse = IncidentDetail;
 
 export type EnableOncallIcalFeedResponse = OncallIcalFeedResponse;
 
@@ -3771,6 +3797,10 @@ export type UpdateCheckGroupResponse = CheckGroup;
 export type UpdateEscalationPolicyBody = UpdateEscalationPolicyRequest;
 
 export type UpdateEscalationPolicyResponse = EscalationPolicy;
+
+export type UpdateIncidentPostmortemBody = IncidentPostmortemRequest;
+
+export type UpdateIncidentPostmortemResponse = IncidentDetail;
 
 export type UpdateMaintenanceWindowBody = UpdateMaintenanceWindowRequest;
 
