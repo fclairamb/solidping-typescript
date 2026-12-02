@@ -1554,6 +1554,12 @@ export const OPERATIONS = {
     pathParams: ['org'],
     queryParams: [],
   },
+  listSealingRecipients: {
+    method: 'GET',
+    path: '/api/v1/orgs/{org}/sealing-recipients',
+    pathParams: ['org'],
+    queryParams: ['region'],
+  },
   listSeverities: {
     method: 'GET',
     path: '/api/v1/orgs/{org}/severities',
@@ -1814,6 +1820,12 @@ export const OPERATIONS = {
     method: 'DELETE',
     path: '/api/v1/auth/tokens/{tokenUid}',
     pathParams: ['tokenUid'],
+    queryParams: [],
+  },
+  rotateAgentSealingKey: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/agents/{uid}/rotate-sealing-key',
+    pathParams: ['org', 'uid'],
     queryParams: [],
   },
   rotateChannelSecret: {
@@ -3369,6 +3381,37 @@ export type ListReportSchedulesResponse = ReportScheduleListResponse;
 
 export type ListReportSchedulesItem = ReportSchedule;
 
+export type ListSealingRecipientsQuery = {
+  /** Comma-separated private regions of the org (`@dc1,@dc2`). At most 50 entries, counted before duplicates are removed; a longer list is refused with `400 VALIDATION_ERROR`. Duplicates are looked up once. A region that is not a private region of the org is refused with `400 VALIDATION_ERROR` too. */
+  region?: string;
+};
+
+export type ListSealingRecipientsResponse = {
+  data: Array<{
+    kind: 'region' | 'agent' | (string & {});
+    region: string;
+    agentUid?: string;
+    agentName?: string;
+    /** age X25519 recipient (`age1…`) */
+    recipient: string;
+    fingerprint: string;
+    [key: string]: unknown;
+  }>;
+  browserSealingMode: 'optional' | 'required' | (string & {});
+  [key: string]: unknown;
+};
+
+export type ListSealingRecipientsItem = {
+  kind: 'region' | 'agent' | (string & {});
+  region: string;
+  agentUid?: string;
+  agentName?: string;
+  /** age X25519 recipient (`age1…`) */
+  recipient: string;
+  fingerprint: string;
+  [key: string]: unknown;
+};
+
 export type ListSeveritiesResponse = SeverityListResponse;
 
 export type ListSeveritiesItem = Severity;
@@ -3654,6 +3697,11 @@ export type RespondToDeviceConsentBody = DeviceConsentRequest;
 export type RespondToDeviceConsentResponse = DeviceConsentResponse;
 
 export type RestoreCheckVersionResponse = Check;
+
+export type RotateAgentSealingKeyResponse = {
+  status?: 'requested' | (string & {});
+  [key: string]: unknown;
+};
 
 export type RotateChannelSecretResponse = Channel;
 
