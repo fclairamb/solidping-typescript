@@ -475,6 +475,19 @@ export interface BulkCheckChanges {
   [key: string]: unknown;
 }
 
+export interface BulkCreateStatusPageResourcesRequest {
+  /** Check UIDs or slugs, added in this order. */
+  checkUids: Array<string>;
+  [key: string]: unknown;
+}
+
+export interface BulkCreateStatusPageResourcesResponse {
+  created?: Array<StatusPageResource>;
+  /** UIDs of the checks already in the section. */
+  skipped?: Array<string>;
+  [key: string]: unknown;
+}
+
 export interface ChangePasswordRequest {
   /** The password currently on the account. Required unless the account has no password yet (SSO-only sign-up), in which case it is ignored. */
   currentPassword?: string;
@@ -502,6 +515,15 @@ export interface Channel {
   settingsPrivateKeys?: Array<string>;
   createdAt: string;
   updatedAt: string;
+  /** Latest failed notification delivery through this channel, not followed by a later success. Omitted when the last delivery succeeded or none happened. */
+  lastDeliveryError?: {
+    at: string;
+    eventType: string;
+    error: string;
+    /** HTTP status returned by the target, when there was one */
+    httpStatusCode?: number;
+    [key: string]: unknown;
+  } | null;
   [key: string]: unknown;
 }
 
@@ -575,6 +597,7 @@ export interface Check {
     | 'ntp'
     | 'rdp'
     | 'vnc'
+    | 'socks5'
     | 'prometheus'
     | 'private-location'
     | 'crawl'
@@ -889,6 +912,7 @@ export interface CheckListItem {
     | 'ntp'
     | 'rdp'
     | 'vnc'
+    | 'socks5'
     | 'prometheus'
     | 'private-location'
     | 'crawl'
@@ -1124,7 +1148,7 @@ export interface CheckTypeInfo {
   minPeriodSeconds?: number;
   maxPeriodSeconds?: number;
   defaultPeriodSeconds?: number;
-  /** The type can run through an SSH check's tunnel (`tunnelCheckUid`). */
+  /** The type can run through a tunnel — an ssh or socks5 check, possibly chained (`tunnelCheckUid`). */
   supportsTunnel?: boolean;
   /** The type honours the shared `ipVersion` key (auto/ipv4/ipv6). */
   supportsIpVersion?: boolean;
@@ -1383,6 +1407,7 @@ export interface CreateCheckRequest {
     | 'ntp'
     | 'rdp'
     | 'vnc'
+    | 'socks5'
     | 'prometheus'
     | 'private-location'
     | 'crawl'
@@ -1488,6 +1513,10 @@ export interface CreateMaintenanceWindowRequest {
   /** One of: none, daily, weekly, monthly */
   recurrence?: string;
   recurrenceEnd?: string;
+  /** Status pages to publish the window on. Default empty (internal). Every uid must be a page of the organization, else VALIDATION_ERROR. */
+  statusPageUids?: Array<string>;
+  /** Mail the subscribers of the selected pages once, when the window is published. Pages added later are not notified; editing the dates does not re-notify. */
+  notifySubscribers?: boolean;
   [key: string]: unknown;
 }
 
@@ -1600,6 +1629,10 @@ export interface CreateStatusPageRequest {
   autoPublishDelaySeconds?: number;
   /** Whether DEGRADED incidents auto-publish to this page. False everywhere by default: a page that announces outages has not thereby agreed to announce "7 of the last 60 probes failed, currently up". */
   publishDegraded?: boolean;
+  /** How many days ahead the public page announces a published maintenance window (default 7). 0 hides the upcoming block. Outside 0-90 is a VALIDATION_ERROR. */
+  maintenanceUpcomingDays?: number;
+  /** How many days back the public page lists a published maintenance window that already ended (default 7). 0 hides the past block. Outside 0-90 is a VALIDATION_ERROR. */
+  maintenancePastDays?: number;
   /** What an auto-created publication does when its incident resolves. "if_untouched" (the default) resolves it only while nobody has edited it; once a human owns the narrative the automation posts a "component recovered" note and leaves the final resolve to them. Any other value is a VALIDATION_ERROR. */
   autoResolve?: 'always' | 'if_untouched' | 'never' | (string & {});
   /** Optional custom stylesheet for the public page. Max 64 KB; @import is rejected (VALIDATION_ERROR). External url() references are allowed. */
@@ -2828,6 +2861,12 @@ export interface MaintenanceWindow {
   recurrence: string;
   recurrenceEnd?: string;
   createdBy?: string;
+  /** Status pages the window is published on (title, description and schedule become public there). Empty means internal. */
+  statusPageUids?: Array<string>;
+  /** Mail the subscribers of the selected pages once, when the window is published (not at start or end). */
+  notifySubscribers?: boolean;
+  /** When the one-shot notification was sent; absent until then. */
+  subscribersNotifiedAt?: string;
   /** Server-computed lifecycle: active, upcoming, past */
   status: string;
   nextOccurrences: Array<MaintenanceWindowOccurrence>;
@@ -3583,7 +3622,7 @@ export interface PublicMaintenance {
   endsAt: string;
   /** True while the occurrence is in progress. */
   active: boolean;
-  /** Public names of the page's own resources the window targets. A resource the page does not show never appears. */
+  /** Public names of the page's own resources the window targets. A resource the page does not show never appears; may be empty (a window can be published on a page that shows none of its checks). */
   affectedResources: Array<string>;
   [key: string]: unknown;
 }
@@ -4144,6 +4183,10 @@ export interface StatusPage {
   autoPublishDelaySeconds?: number;
   /** Whether DEGRADED incidents auto-publish to this page. False everywhere by default: a page that announces outages has not thereby agreed to announce "7 of the last 60 probes failed, currently up". */
   publishDegraded?: boolean;
+  /** How many days ahead the public page announces a published maintenance window (default 7). 0 hides the upcoming block. Outside 0-90 is a VALIDATION_ERROR. */
+  maintenanceUpcomingDays?: number;
+  /** How many days back the public page lists a published maintenance window that already ended (default 7). 0 hides the past block. Outside 0-90 is a VALIDATION_ERROR. */
+  maintenancePastDays?: number;
   /** What an auto-created publication does when its incident resolves. "if_untouched" (the default) resolves it only while nobody has edited it; once a human owns the narrative the automation posts a "component recovered" note and leaves the final resolve to them. */
   autoResolve?: 'always' | 'if_untouched' | 'never' | (string & {});
   /** Operator-authored CSS the public status page injects as a <style> text node, overriding its CSS custom properties (--brand, --background, --card, --border, the status colors, .dark). Unlike the custom-domain fields this IS returned on the public view — the public renderer is its consumer. Max 64 ... */
@@ -4175,7 +4218,17 @@ export interface StatusPage {
   statusCounts?: StatusCounts;
   /** Currently-open incident publications for this page. Same population rule as overallStatus (public view paths only). Every field on them is operator-authored or templated from the page's own public resource names — probe output, error strings and results.output never reach this payload. */
   activeIncidents?: Array<PublicIncident>;
-  /** Maintenance windows that are in progress or start within the next 7 days and target a resource this page shows, in start order, capped at 10. Recurring windows contribute their next occurrences. Public view paths only, like activeIncidents; absent when there are none. */
+  /** The page's maintenance blocks, built from the windows published on this page (an operator picks the pages on the window; nothing is guessed from its checks). Public view paths only; absent on the admin payloads. */
+  maintenance?: {
+    /** Occurrences in progress now (always shown), capped at 10. */
+    ongoing: Array<PublicMaintenance>;
+    /** Each window's next occurrence starting within maintenanceUpcomingDays, in start order, capped at 10. Empty when the setting is 0. */
+    upcoming: Array<PublicMaintenance>;
+    /** Each window's last occurrence that ended within maintenancePastDays, most recent first, capped at 10. Empty when the setting is 0. */
+    past: Array<PublicMaintenance>;
+    [key: string]: unknown;
+  };
+  /** Deprecated: ongoing + upcoming occurrences of `maintenance`, kept for one minor version so a cached old status page bundle keeps working. Absent when there are none. */
   upcomingMaintenance?: Array<PublicMaintenance>;
   /** PAGE-level uptime over the page's own historyPeriod: the arithmetic mean of the per-resource `availability.overallAvailabilityPct` values, with resources that have no data excluded from the mean (never counted as 0 or 100). Omitted when `showAvailability` is false, when no resource has any data, ... */
   overallAvailabilityPct?: number;
@@ -4698,6 +4751,9 @@ export interface UpdateMaintenanceWindowRequest {
   endAt?: string;
   recurrence?: string;
   recurrenceEnd?: string;
+  /** Replaces the published-on pages when present (an empty list unpublishes); omit to keep them. */
+  statusPageUids?: Array<string>;
+  notifySubscribers?: boolean;
   [key: string]: unknown;
 }
 
@@ -4848,6 +4904,10 @@ export interface UpdateStatusPageRequest {
   autoPublishDelaySeconds?: number;
   /** Whether DEGRADED incidents auto-publish to this page. False everywhere by default: a page that announces outages has not thereby agreed to announce "7 of the last 60 probes failed, currently up". */
   publishDegraded?: boolean;
+  /** How many days ahead the public page announces a published maintenance window (default 7). 0 hides the upcoming block. Outside 0-90 is a VALIDATION_ERROR. */
+  maintenanceUpcomingDays?: number;
+  /** How many days back the public page lists a published maintenance window that already ended (default 7). 0 hides the past block. Outside 0-90 is a VALIDATION_ERROR. */
+  maintenancePastDays?: number;
   /** What an auto-created publication does when its incident resolves. Omit the field to leave it unchanged; any other value is a VALIDATION_ERROR. */
   autoResolve?: 'always' | 'if_untouched' | 'never' | (string & {});
   /** Set/replace the custom stylesheet, or clear it with an empty string. Omit the field to leave it unchanged. Max 64 KB; @import is rejected (VALIDATION_ERROR). */
@@ -4968,6 +5028,7 @@ export interface UpsertCheckRequest {
     | 'ntp'
     | 'rdp'
     | 'vnc'
+    | 'socks5'
     | 'prometheus'
     | 'private-location'
     | 'crawl'
