@@ -34,12 +34,15 @@
       "enabled": false
     },
     {
-      "description": "A SolidPing release (Makefile SOLIDPING_VERSION): its PR regenerates the SDK in CI. Never automerged, whatever the update type: review the public surface before it ships. Must stay AFTER the automerge rules: the last matching rule wins.",
+      "description": "A SolidPing release (Makefile SOLIDPING_VERSION): its PR regenerates the SDK in CI, then merges itself once green, whatever the update type. Labels: `automerge` (wabot enables GitHub auto-merge and keeps the branch up to date, which also covers the regenerate commit Renovate would not automerge) and `autopilot` (the repo's autopilot tick fixes the PR when CI fails). Must stay AFTER the automerge rules: the last matching rule wins.",
       "matchDepNames": ["fclairamb/solidping"],
-      "addLabels": ["solidping-bump"],
+      "addLabels": ["solidping-bump", "automerge", "autopilot"],
       "semanticCommitType": "feat",
       "semanticCommitScope": "api",
-      "automerge": false
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "squash",
+      "platformAutomerge": true
     }
   ],
   "customManagers": [
