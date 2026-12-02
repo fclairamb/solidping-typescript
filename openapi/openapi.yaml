@@ -86,8 +86,64 @@ tags:
     description: Public status pages, their sections, resources, incidents and subscribers
   - name: Status Updates
     description: Status page incident updates published to subscribers
+  - name: Agents
+    description: Routes a deported agent calls with its Ed25519 signed headers
 
 paths:
+  # Deported agents
+  /api/v1/agent/releases/{version}/{asset}:
+    get:
+      tags: [Agents]
+      summary: Download a release asset for the agent self-update
+      operationId: downloadAgentRelease
+      description: >
+        A self-updating agent (SP_AGENT_SELF_UPDATE) downloads the release
+        binary of the server's version through this route, then verifies it
+        against the checksums file. Authenticated with the agent's Ed25519
+        signed headers (X-Sp-Agent-Uid, X-Sp-Timestamp, X-Sp-Nonce,
+        X-Sp-Signature, signature version 2), never a bearer token. Answers a
+        307 to the GitHub release asset.
+      security: []
+      parameters:
+        - name: version
+          in: path
+          required: true
+          description: Release version, strict x.y.z
+          schema:
+            type: string
+            pattern: '^v?[0-9]+\.[0-9]+\.[0-9]+$'
+        - name: asset
+          in: path
+          required: true
+          description: Release asset
+          schema:
+            type: string
+            enum:
+              - solidping-linux-amd64.gz
+              - solidping-linux-arm64.gz
+              - solidping-linux-riscv64.gz
+              - solidping-checksums.txt
+      responses:
+        "307":
+          description: Redirect to the GitHub release asset
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "400":
+          description: Not a release version, or an asset that is not forwarded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or invalid agent signature, or a revoked agent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   # Management APIs
   /api/mgmt/version:
     get:
@@ -1773,10 +1829,20 @@ paths:
         - $ref: "#/components/parameters/OrgPath"
         - name: labels
           in: query
-          description: Filter by labels (format key1:value1,key2:value2 for AND logic)
+          description: >-
+            Filter by labels (format key1:value1,key2:value2 for AND logic). At
+            most 20 comma-separated pairs; more answers 400 VALIDATION_ERROR.
           schema:
             type: string
           example: "env:prod,app:api"
+        - name: type
+          in: query
+          description: >-
+            Filter by check types (comma-separated, e.g. `http,tcp`). At most
+            50 values; more answers 400 VALIDATION_ERROR.
+          schema:
+            type: string
+          example: "http,tcp"
         - name: with
           in: query
           description: >-
@@ -1827,6 +1893,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckListResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
     post:
       tags: [Checks]
       summary: Create monitoring check
@@ -5290,6 +5358,10 @@ paths:
     post:
       tags: [Channels]
       summary: Create a notification channel
+      description: |
+        Returns 400 when a generic `webhook` channel targets a Discord, Slack
+        or Teams webhook URL (those can never accept the generic payload); the
+        error names the native integration type to use instead.
       operationId: createChannel
       security:
         - bearerAuth: []
@@ -5341,6 +5413,10 @@ paths:
     patch:
       tags: [Channels]
       summary: Update a notification channel
+      description: |
+        Returns 400 when the update points a generic `webhook` channel at a
+        Discord, Slack or Teams webhook URL; the error names the native
+        integration type to use instead.
       operationId: updateChannel
       security:
         - bearerAuth: []
@@ -7366,6 +7442,41 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/orgs/{org}/status-pages/{statusPageUid}/sections/{sectionUid}/resources/bulk:
+    post:
+      tags: [Status Pages]
+      summary: Add several checks to a section at once
+      description: >-
+        Adds the given checks at the end of the section, in the given order.
+        Checks already in the section are skipped and reported. All checks are
+        validated first: an unknown check adds nothing. At most 200 checks.
+      operationId: bulkCreateStatusPageResources
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - $ref: "#/components/parameters/StatusPageUidPath"
+        - $ref: "#/components/parameters/SectionUidPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkCreateStatusPageResourcesRequest"
+      responses:
+        "201":
+          description: Resources created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkCreateStatusPageResourcesResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/orgs/{org}/status-pages/{statusPageUid}/sections/{sectionUid}/resources/reorder:
     post:
       tags: [Status Pages]
@@ -8849,6 +8960,41 @@ paths:
           description: Maximum results (1-200)
           schema:
             type: integer
+        - name: labels
+          in: query
+          description: >
+            Scope the counts to checks carrying these labels (`k1:v1,k2:v2`).
+            When listing the values of a key, the filter on that key is ignored.
+            At most 20 pairs; more answers 400 VALIDATION_ERROR.
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Scope the counts to checks in these statuses (comma-separated, as on the checks list)
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: >-
+            Scope the counts to these check types (comma-separated). At most
+            50 values; more answers 400 VALIDATION_ERROR.
+          schema:
+            type: string
+        - name: checkGroupUid
+          in: query
+          description: Scope the counts to a check group UID, or `none` for ungrouped checks
+          schema:
+            type: string
+        - name: internal
+          in: query
+          description: Scope the counts to internal checks (`true`, `false` or `all`)
+          schema:
+            type: string
+        - name: checkQuery
+          in: query
+          description: Free-text search of the checks list (name/slug), scoping the counts
+          schema:
+            type: string
       responses:
         "200":
           description: List of label suggestions
@@ -8856,6 +9002,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LabelSuggestionListResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -12892,7 +13040,7 @@ components:
           type: string
           # Every registered check type (checkerdef.ListCheckTypes), pinned by
           # TestCheckTypeEnumsMatchTheRegistry.
-          enum: [http, tcp, icmp, dns, heartbeat, email, domain, ssl, smtp, udp, ssh, pop3, imap, websocket, postgresql, ftp, sftp, js, mysql, redis, mongodb, mssql, oracle, clickhouse, grpc, kafka, mqtt, a2s, minecraft, rabbitmq, snmp, docker, systemd, host, browser, freebox_line, dnsbl, sip, kubernetes, ntp, rdp, vnc, prometheus, private-location, crawl, health, vendor-status, sleep]
+          enum: [http, tcp, icmp, dns, heartbeat, email, domain, ssl, smtp, udp, ssh, pop3, imap, websocket, postgresql, ftp, sftp, js, mysql, redis, mongodb, mssql, oracle, clickhouse, grpc, kafka, mqtt, a2s, minecraft, rabbitmq, snmp, docker, systemd, host, browser, freebox_line, dnsbl, sip, kubernetes, ntp, rdp, vnc, socks5, prometheus, private-location, crawl, health, vendor-status, sleep]
           description: >-
             Check type. Built-in check types are enumerated. A deployment may also accept and return plugin check types, always `x-` prefixed (e.g. `x-gopher`, spec 2026-10-17-05): they are not listed because they depend on the server's plugin directory and on the organization's agents, so a client must accept an unlisted `x-` value.
         config:
@@ -13564,7 +13712,7 @@ components:
           type: string
           # Every registered check type (checkerdef.ListCheckTypes), pinned by
           # TestCheckTypeEnumsMatchTheRegistry.
-          enum: [http, tcp, icmp, dns, heartbeat, email, domain, ssl, smtp, udp, ssh, pop3, imap, websocket, postgresql, ftp, sftp, js, mysql, redis, mongodb, mssql, oracle, clickhouse, grpc, kafka, mqtt, a2s, minecraft, rabbitmq, snmp, docker, systemd, host, browser, freebox_line, dnsbl, sip, kubernetes, ntp, rdp, vnc, prometheus, private-location, crawl, health, vendor-status, sleep]
+          enum: [http, tcp, icmp, dns, heartbeat, email, domain, ssl, smtp, udp, ssh, pop3, imap, websocket, postgresql, ftp, sftp, js, mysql, redis, mongodb, mssql, oracle, clickhouse, grpc, kafka, mqtt, a2s, minecraft, rabbitmq, snmp, docker, systemd, host, browser, freebox_line, dnsbl, sip, kubernetes, ntp, rdp, vnc, socks5, prometheus, private-location, crawl, health, vendor-status, sleep]
           description: >-
             Check type (auto-inferred from URL if not provided). Built-in check types are enumerated. A deployment may also accept and return plugin check types, always `x-` prefixed (e.g. `x-gopher`, spec 2026-10-17-05): they are not listed because they depend on the server's plugin directory and on the organization's agents, so a client must accept an unlisted `x-` value.
         config:
@@ -13958,7 +14106,7 @@ components:
           type: string
           # Every registered check type (checkerdef.ListCheckTypes), pinned by
           # TestCheckTypeEnumsMatchTheRegistry.
-          enum: [http, tcp, icmp, dns, heartbeat, email, domain, ssl, smtp, udp, ssh, pop3, imap, websocket, postgresql, ftp, sftp, js, mysql, redis, mongodb, mssql, oracle, clickhouse, grpc, kafka, mqtt, a2s, minecraft, rabbitmq, snmp, docker, systemd, host, browser, freebox_line, dnsbl, sip, kubernetes, ntp, rdp, vnc, prometheus, private-location, crawl, health, vendor-status, sleep]
+          enum: [http, tcp, icmp, dns, heartbeat, email, domain, ssl, smtp, udp, ssh, pop3, imap, websocket, postgresql, ftp, sftp, js, mysql, redis, mongodb, mssql, oracle, clickhouse, grpc, kafka, mqtt, a2s, minecraft, rabbitmq, snmp, docker, systemd, host, browser, freebox_line, dnsbl, sip, kubernetes, ntp, rdp, vnc, socks5, prometheus, private-location, crawl, health, vendor-status, sleep]
           description: >-
             Check type (auto-inferred from URL if not provided). Built-in check types are enumerated. A deployment may also accept and return plugin check types, always `x-` prefixed (e.g. `x-gopher`, spec 2026-10-17-05): they are not listed because they depend on the server's plugin directory and on the organization's agents, so a client must accept an unlisted `x-` value.
         config:
@@ -15899,6 +16047,25 @@ components:
         updatedAt:
           type: string
           format: date-time
+        lastDeliveryError:
+          type: object
+          nullable: true
+          description: |
+            Latest failed notification delivery through this channel, not
+            followed by a later success. Omitted when the last delivery
+            succeeded or none happened.
+          required: [at, eventType, error]
+          properties:
+            at:
+              type: string
+              format: date-time
+            eventType:
+              type: string
+            error:
+              type: string
+            httpStatusCode:
+              type: integer
+              description: HTTP status returned by the target, when there was one
 
     ChannelListResponse:
       type: object
@@ -16251,6 +16418,22 @@ components:
             Whether DEGRADED incidents auto-publish to this page. False
             everywhere by default: a page that announces outages has not thereby
             agreed to announce "7 of the last 60 probes failed, currently up".
+        maintenanceUpcomingDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: >-
+            How many days ahead the public page announces a published
+            maintenance window (default 7). 0 hides the upcoming block. Outside
+            0-90 is a VALIDATION_ERROR.
+        maintenancePastDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: >-
+            How many days back the public page lists a published maintenance
+            window that already ended (default 7). 0 hides the past block.
+            Outside 0-90 is a VALIDATION_ERROR.
         autoResolve:
           type: string
           enum: [always, if_untouched, never]
@@ -16375,13 +16558,43 @@ components:
             never reach this payload.
           items:
             $ref: "#/components/schemas/PublicIncident"
+        maintenance:
+          type: object
+          description: >-
+            The page's maintenance blocks, built from the windows published on
+            this page (an operator picks the pages on the window; nothing is
+            guessed from its checks). Public view paths only; absent on the
+            admin payloads.
+          required: [ongoing, upcoming, past]
+          properties:
+            ongoing:
+              type: array
+              description: Occurrences in progress now (always shown), capped at 10.
+              items:
+                $ref: "#/components/schemas/PublicMaintenance"
+            upcoming:
+              type: array
+              description: >-
+                Each window's next occurrence starting within
+                maintenanceUpcomingDays, in start order, capped at 10. Empty
+                when the setting is 0.
+              items:
+                $ref: "#/components/schemas/PublicMaintenance"
+            past:
+              type: array
+              description: >-
+                Each window's last occurrence that ended within
+                maintenancePastDays, most recent first, capped at 10. Empty
+                when the setting is 0.
+              items:
+                $ref: "#/components/schemas/PublicMaintenance"
         upcomingMaintenance:
           type: array
+          deprecated: true
           description: >-
-            Maintenance windows that are in progress or start within the next 7
-            days and target a resource this page shows, in start order, capped
-            at 10. Recurring windows contribute their next occurrences. Public
-            view paths only, like activeIncidents; absent when there are none.
+            Deprecated: ongoing + upcoming occurrences of `maintenance`, kept
+            for one minor version so a cached old status page bundle keeps
+            working. Absent when there are none.
           items:
             $ref: "#/components/schemas/PublicMaintenance"
         overallAvailabilityPct:
@@ -16423,7 +16636,8 @@ components:
           type: array
           description: >-
             Public names of the page's own resources the window targets. A
-            resource the page does not show never appears.
+            resource the page does not show never appears; may be empty (a
+            window can be published on a page that shows none of its checks).
           items:
             type: string
 
@@ -16949,6 +17163,22 @@ components:
             Whether DEGRADED incidents auto-publish to this page. False
             everywhere by default: a page that announces outages has not thereby
             agreed to announce "7 of the last 60 probes failed, currently up".
+        maintenanceUpcomingDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: >-
+            How many days ahead the public page announces a published
+            maintenance window (default 7). 0 hides the upcoming block. Outside
+            0-90 is a VALIDATION_ERROR.
+        maintenancePastDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: >-
+            How many days back the public page lists a published maintenance
+            window that already ended (default 7). 0 hides the past block.
+            Outside 0-90 is a VALIDATION_ERROR.
         autoResolve:
           type: string
           enum: [always, if_untouched, never]
@@ -17052,6 +17282,22 @@ components:
             Whether DEGRADED incidents auto-publish to this page. False
             everywhere by default: a page that announces outages has not thereby
             agreed to announce "7 of the last 60 probes failed, currently up".
+        maintenanceUpcomingDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: >-
+            How many days ahead the public page announces a published
+            maintenance window (default 7). 0 hides the upcoming block. Outside
+            0-90 is a VALIDATION_ERROR.
+        maintenancePastDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: >-
+            How many days back the public page lists a published maintenance
+            window that already ended (default 7). 0 hides the past block.
+            Outside 0-90 is a VALIDATION_ERROR.
         autoResolve:
           type: string
           enum: [always, if_untouched, never]
@@ -17295,6 +17541,28 @@ components:
           items:
             $ref: "#/components/schemas/StatusPageResource"
 
+    BulkCreateStatusPageResourcesRequest:
+      type: object
+      required: [checkUids]
+      properties:
+        checkUids:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+          description: Check UIDs or slugs, added in this order.
+    BulkCreateStatusPageResourcesResponse:
+      type: object
+      properties:
+        created:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusPageResource"
+        skipped:
+          type: array
+          items:
+            type: string
+          description: UIDs of the checks already in the section.
     CreateStatusPageResourceRequest:
       type: object
       description: >-
@@ -18558,6 +18826,23 @@ components:
           format: date-time
         createdBy:
           type: string
+        statusPageUids:
+          type: array
+          description: >-
+            Status pages the window is published on (title, description and
+            schedule become public there). Empty means internal.
+          items:
+            type: string
+            format: uuid
+        notifySubscribers:
+          type: boolean
+          description: >-
+            Mail the subscribers of the selected pages once, when the window is
+            published (not at start or end).
+        subscribersNotifiedAt:
+          type: string
+          format: date-time
+          description: When the one-shot notification was sent; absent until then.
         status:
           type: string
           description: "Server-computed lifecycle: active, upcoming, past"
@@ -19044,6 +19329,21 @@ components:
         recurrenceEnd:
           type: string
           format: date-time
+        statusPageUids:
+          type: array
+          description: >-
+            Status pages to publish the window on. Default empty (internal).
+            Every uid must be a page of the organization, else VALIDATION_ERROR.
+          items:
+            type: string
+            format: uuid
+        notifySubscribers:
+          type: boolean
+          default: false
+          description: >-
+            Mail the subscribers of the selected pages once, when the window is
+            published. Pages added later are not notified; editing the dates
+            does not re-notify.
 
     UpdateMaintenanceWindowRequest:
       type: object
@@ -19063,6 +19363,16 @@ components:
         recurrenceEnd:
           type: string
           format: date-time
+        statusPageUids:
+          type: array
+          description: >-
+            Replaces the published-on pages when present (an empty list
+            unpublishes); omit to keep them.
+          items:
+            type: string
+            format: uuid
+        notifySubscribers:
+          type: boolean
 
     MaintenanceWindowCheck:
       type: object
@@ -19397,7 +19707,7 @@ components:
           type: integer
         supportsTunnel:
           type: boolean
-          description: The type can run through an SSH check's tunnel (`tunnelCheckUid`).
+          description: The type can run through a tunnel — an ssh or socks5 check, possibly chained (`tunnelCheckUid`).
         supportsIpVersion:
           type: boolean
           description: The type honours the shared `ipVersion` key (auto/ipv4/ipv6).

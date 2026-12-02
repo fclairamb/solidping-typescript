@@ -34,6 +34,8 @@ import type {
   AvailabilityBucket,
   AvailabilityPeriod,
   BulkCheckChanges,
+  BulkCreateStatusPageResourcesRequest,
+  BulkCreateStatusPageResourcesResponse,
   ChangePasswordRequest,
   Channel,
   ChannelListResponse,
@@ -386,6 +388,12 @@ export const OPERATIONS = {
     method: 'POST',
     path: '/api/v1/auth/passkeys/register/begin',
     pathParams: [],
+    queryParams: [],
+  },
+  bulkCreateStatusPageResources: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/status-pages/{statusPageUid}/sections/{sectionUid}/resources/bulk',
+    pathParams: ['org', 'statusPageUid', 'sectionUid'],
     queryParams: [],
   },
   bulkDeleteChecks: {
@@ -786,6 +794,12 @@ export const OPERATIONS = {
     path: '/api/v1/orgs/{org}/discovery/checks',
     pathParams: ['org'],
     queryParams: ['group', 'region', 'jobUid'],
+  },
+  downloadAgentRelease: {
+    method: 'GET',
+    path: '/api/v1/agent/releases/{version}/{asset}',
+    pathParams: ['version', 'asset'],
+    queryParams: [],
   },
   downloadFile: {
     method: 'GET',
@@ -1303,7 +1317,7 @@ export const OPERATIONS = {
     method: 'GET',
     path: '/api/v1/orgs/{org}/checks',
     pathParams: ['org'],
-    queryParams: ['labels', 'with', 'status', 'internal', 'sort'],
+    queryParams: ['labels', 'type', 'with', 'status', 'internal', 'sort'],
   },
   listDiscoveredChecks: {
     method: 'GET',
@@ -1420,7 +1434,17 @@ export const OPERATIONS = {
     method: 'GET',
     path: '/api/v1/orgs/{org}/labels',
     pathParams: ['org'],
-    queryParams: ['key', 'q', 'limit'],
+    queryParams: [
+      'key',
+      'q',
+      'limit',
+      'labels',
+      'status',
+      'type',
+      'checkGroupUid',
+      'internal',
+      'checkQuery',
+    ],
   },
   listMaintenanceWindowChecks: {
     method: 'GET',
@@ -2264,6 +2288,10 @@ export type BeginPasskeyRegistrationResponse = {
   [key: string]: unknown;
 };
 
+export type BulkCreateStatusPageResourcesBody = BulkCreateStatusPageResourcesRequest;
+
+export type BulkCreateStatusPageResourcesResponseType = BulkCreateStatusPageResourcesResponse;
+
 export type BulkDeleteChecksBody = {
   checkUids: Array<string>;
   dryRun?: boolean;
@@ -2992,8 +3020,10 @@ export type ListCheckVersionsResponse = {
 export type ListCheckVersionsItem = CheckVersion;
 
 export type ListChecksQuery = {
-  /** Filter by labels (format key1:value1,key2:value2 for AND logic) */
+  /** Filter by labels (format key1:value1,key2:value2 for AND logic). At most 20 comma-separated pairs; more answers 400 VALIDATION_ERROR. */
   labels?: string;
+  /** Filter by check types (comma-separated, e.g. `http,tcp`). At most 50 values; more answers 400 VALIDATION_ERROR. */
+  type?: string;
   /** Comma-separated list of additional data to include: "last_result" (the check's newest raw result) and "last_status_change" (when the derived check status last changed — served from the check row itself, so it costs no extra query and is omitted for checks that have never transitioned). */
   with?: string;
   /** Filter by derived check status. Comma-separated tokens from created, up, down, validating, degraded, warning and stale (e.g. "down,stale"). `stale` ("No data") is a check whose newest real result is older than max(3 × period, 5 min). An unknown token is a 400 validation error. */
@@ -3190,6 +3220,18 @@ export type ListLabelsQuery = {
   q?: string;
   /** Maximum results (1-200) */
   limit?: number;
+  /** Scope the counts to checks carrying these labels (`k1:v1,k2:v2`). When listing the values of a key, the filter on that key is ignored. At most 20 pairs; more answers 400 VALIDATION_ERROR. */
+  labels?: string;
+  /** Scope the counts to checks in these statuses (comma-separated, as on the checks list) */
+  status?: string;
+  /** Scope the counts to these check types (comma-separated). At most 50 values; more answers 400 VALIDATION_ERROR. */
+  type?: string;
+  /** Scope the counts to a check group UID, or `none` for ungrouped checks */
+  checkGroupUid?: string;
+  /** Scope the counts to internal checks (`true`, `false` or `all`) */
+  internal?: string;
+  /** Free-text search of the checks list (name/slug), scoping the counts */
+  checkQuery?: string;
 };
 
 export type ListLabelsResponse = LabelSuggestionListResponse;
