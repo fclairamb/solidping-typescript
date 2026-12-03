@@ -61,10 +61,7 @@
     ".": {
       "package-name": "solidping",
       "initial-version": "0.1.0",
-      "exclude-paths": [
-        "Makefile",
-        "openapi"
-      ],
+      "exclude-paths": ["Makefile", "openapi"],
       "extra-files": [
         {
           "type": "generic",
