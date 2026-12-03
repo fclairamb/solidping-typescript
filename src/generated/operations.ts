@@ -925,7 +925,7 @@ export const OPERATIONS = {
     method: 'GET',
     path: '/api/v1/orgs/{org}/checks/stats',
     pathParams: ['org'],
-    queryParams: [],
+    queryParams: ['with'],
   },
   getCheckVersion: {
     method: 'GET',
@@ -2649,6 +2649,11 @@ export type GetCheckGroupResponse = CheckGroup;
 export type GetCheckJobResponse = CheckJobResponse;
 
 export type GetCheckRunResponse = CheckRun;
+
+export type GetCheckStatsQuery = {
+  /** Comma-separated parts to return: "counts" (`total`, `enabled`, `disabled`, `byStatus`, `down`, `hardDown`, `oldestEnabledCheckCreatedAt`) and "availability" (`availability24h`, `availability7d`, `availability30d`). Absent or empty: every part. Any other token is a 422 validation error. */
+  with?: string;
+};
 
 export type GetCheckStatsResponse = CheckStats;
 
