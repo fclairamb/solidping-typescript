@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/fclairamb/solidping-typescript/compare/v0.1.0...v0.2.0) (2026-12-03)
+
+The client now follows the SolidPing API up to v0.62.1.
+
+### Features
+
+* **api:** incidents: declare an incident by hand (`declareIncident`), and write its postmortem (`draftIncidentPostmortem` drafts it, `updateIncidentPostmortem` saves it) ([#10](https://github.com/fclairamb/solidping-typescript/issues/10))
+* **api:** status pages: set a page's theme (`theme` in its settings) ([#10](https://github.com/fclairamb/solidping-typescript/issues/10)), and add many resources to a section in one call (`bulkCreateStatusPageResources`) ([#12](https://github.com/fclairamb/solidping-typescript/issues/12))
+* **api:** agents: download an agent release (`downloadAgentRelease`) ([#12](https://github.com/fclairamb/solidping-typescript/issues/12)), list the sealing recipients (`listSealingRecipients`) and rotate an agent's sealing key (`rotateAgentSealingKey`) ([#13](https://github.com/fclairamb/solidping-typescript/issues/13))
+* **api:** `getCheckStats` takes a `with` query parameter to return only the counts or only the availability ([#19](https://github.com/fclairamb/solidping-typescript/issues/19))
+* **api:** SolidPing API bumped from v0.59 to v0.62.1: [v0.60.0](https://github.com/fclairamb/solidping-typescript/commit/15b2c2c4cb52ef4c37b0a736211fedcfc1cb9be6) ([#10](https://github.com/fclairamb/solidping-typescript/issues/10)), [v0.61.0](https://github.com/fclairamb/solidping-typescript/commit/42e36a7cb8b1ea599bd4ac1d7063ee070d46d62e) ([#12](https://github.com/fclairamb/solidping-typescript/issues/12)), [v0.62.0](https://github.com/fclairamb/solidping-typescript/commit/1a2b3492b33841befe9c3a5b4345a7c7b2ee93e8) ([#13](https://github.com/fclairamb/solidping-typescript/issues/13)), [v0.62.1](https://github.com/fclairamb/solidping-typescript/commit/ac6ede443a4aa4afbf457d672b2c3059727246be) ([#19](https://github.com/fclairamb/solidping-typescript/issues/19))
+
 ## 0.1.0 (2026-11-29)
 
 
