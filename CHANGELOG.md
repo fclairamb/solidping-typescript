@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/fclairamb/solidping-typescript/compare/v0.2.0...v0.3.0) (2026-12-04)
+
+The client now follows the SolidPing API up to v0.64.0.
+
+### Features
+
+* **api:** checks: reset a check's history before a date (`resetCheckHistory`), with `dryRun` to preview what would be deleted ([#20](https://github.com/fclairamb/solidping-typescript/issues/20))
+* **api:** incidents: a publication and its updates declare the impact on each status page component (`components`, `ComponentImpact`: `degraded_performance`, `partial_outage`, `major_outage`), and report what changed (`componentChanges`); a page's rollup and its sections gain a `partial` status and `statusCounts` ([#20](https://github.com/fclairamb/solidping-typescript/issues/20))
+* **api:** status pages: a section's display options live under `settings` (`columns`: 1, 2 or 3, and `collapsedByDefault`) ([#20](https://github.com/fclairamb/solidping-typescript/issues/20))
+* **api:** an update appended to a publication no longer needs `bodyMarkdown` when it only changes component impacts ([#20](https://github.com/fclairamb/solidping-typescript/issues/20))
+* **api:** SolidPing API bumped from v0.62.1 to [v0.64.0](https://github.com/fclairamb/solidping-typescript/commit/bab8572dbfc75c56695401629224ef8478fc358e) ([#20](https://github.com/fclairamb/solidping-typescript/issues/20))
+
 ## [0.2.0](https://github.com/fclairamb/solidping-typescript/compare/v0.1.0...v0.2.0) (2026-12-03)
 
 The client now follows the SolidPing API up to v0.62.1.
