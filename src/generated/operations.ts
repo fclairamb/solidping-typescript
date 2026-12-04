@@ -221,6 +221,7 @@ import type {
   ReportSchedule,
   ReportScheduleListResponse,
   RequestPasswordResetRequest,
+  ResetCheckHistoryResponse,
   ResetPasswordRequest,
   RunNowResponse,
   SLO,
@@ -1773,6 +1774,12 @@ export const OPERATIONS = {
     path: '/api/v1/support/threads/{uid}/messages/{messageUid}/resend',
     pathParams: ['uid', 'messageUid'],
     queryParams: [],
+  },
+  resetCheckHistory: {
+    method: 'DELETE',
+    path: '/api/v1/orgs/{org}/checks/{checkUid}/results',
+    pathParams: ['org', 'checkUid'],
+    queryParams: ['before', 'dryRun'],
   },
   resetPassword: {
     method: 'POST',
@@ -3662,6 +3669,15 @@ export type RequestPasswordResetBody = RequestPasswordResetRequest;
 export type RequestPasswordResetResponse = MessageResponse;
 
 export type ResendSupportMessageResponse = SupportMessage;
+
+export type ResetCheckHistoryQuery = {
+  /** RFC 3339 date; the history before it is deleted. */
+  before: string;
+  /** `true` deletes nothing and returns the effective date and the counts a reset would have now (the dashboard shows them in its confirmation). */
+  dryRun?: boolean;
+};
+
+export type ResetCheckHistoryResponseType = ResetCheckHistoryResponse;
 
 export type ResetPasswordBody = ResetPasswordRequest;
 
