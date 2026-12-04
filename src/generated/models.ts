@@ -339,7 +339,10 @@ export interface AppendPublicationUpdateRequest {
     | 'info'
     | (string & {});
   title?: string;
-  bodyMarkdown: string;
+  /** Required unless the update changes components. */
+  bodyMarkdown?: string;
+  /** Impact changes made with this update, in the same transaction. A `resolved` update closes every level instead. */
+  components?: Array<ComponentImpactRequest>;
   [key: string]: unknown;
 }
 
@@ -1250,6 +1253,30 @@ export interface CloneCheckRequest {
   [key: string]: unknown;
 }
 
+/** One impact change an update made. `from` is `operational` when the component was not affected yet; `to` is `operational` when it was removed (resolving closes every level). */
+export interface ComponentChange {
+  resourceUid: string;
+  name: string;
+  from: ComponentImpact;
+  to: ComponentImpact;
+  [key: string]: unknown;
+}
+
+/** Impact level an incident declares on a status page component, worst last. While the incident is open, a declared level replaces the component's live status on the public page and in the page rollup (`degraded_performance` → degraded, `partial_outage` → partial, `major_outage` → down). Uptime ... */
+export type ComponentImpact =
+  | 'operational'
+  | 'degraded_performance'
+  | 'partial_outage'
+  | 'major_outage'
+  | (string & {});
+
+export interface ComponentImpactRequest {
+  /** A resource of the publication's status page. Any other UID is refused with 422 VALIDATION_ERROR. */
+  resourceUid: string;
+  impact: ComponentImpact;
+  [key: string]: unknown;
+}
+
 export interface Confirm2FARequest {
   /** A current code from the authenticator. */
   code: string;
@@ -1482,6 +1509,8 @@ export interface CreateIncidentPublicationRequest {
   incidentUid?: string;
   /** Optional first narrative entry. */
   bodyMarkdown?: string;
+  /** Affected components and their impact level. A hand-written incident needs no linked incident to name components. */
+  components?: Array<ComponentImpactRequest>;
   [key: string]: unknown;
 }
 
@@ -1665,6 +1694,7 @@ export interface CreateStatusPageSectionRequest {
   /** URL-friendly identifier, unique within the status page. Omit it (or send "") to have one derived from `name`, disambiguated with a numeric suffix on collision. A slug you supply is never renamed: a collision returns VALIDATION_ERROR instead. */
   slug?: string;
   position?: number;
+  settings?: StatusPageSectionSettingsInput;
   /** Optional dynamic-membership rule. Omit it for a normal hand-curated section — a selector is never a default. */
   selector?: {
     /** Select every non-internal check in the organization. */
@@ -2562,6 +2592,8 @@ export interface IncidentPublication {
   createdAt?: string;
   updatedAt?: string;
   affectedResources?: Array<string>;
+  /** The affected components and their current impact level, worst first. */
+  components?: Array<PublicationComponent>;
   updates?: Array<PublicationUpdate>;
   [key: string]: unknown;
 }
@@ -3532,6 +3564,16 @@ export interface PromoteChecksRequest {
   [key: string]: unknown;
 }
 
+export interface PublicComponentImpact {
+  /** The status page resource (component). */
+  resourceUid: string;
+  /** The component's public display name. */
+  name: string;
+  impact: ComponentImpact;
+  since: string;
+  [key: string]: unknown;
+}
+
 /** Browser-safe public configuration. Designed as a general-purpose blob: future public feature flags are added as sibling properties rather than as new endpoints. */
 export interface PublicConfigResponse {
   posthog?: PublicPostHogConfig;
@@ -3583,6 +3625,8 @@ export interface PublicIncident {
   resolvedAt?: string;
   /** Public display names of the page resources this incident covers. Resolved by walking the PAGE's own resources, so it can only ever contain names the page already renders. */
   affectedResources?: Array<string>;
+  /** The affected components and their current impact level, worst first. Empty when the incident declares none. */
+  components?: Array<PublicComponentImpact>;
   updates?: Array<PublicIncidentUpdate>;
   [key: string]: unknown;
 }
@@ -3608,6 +3652,7 @@ export interface PublicIncidentUpdate {
   bodyMarkdown: string;
   bodyI18n?: LocalizedText;
   publishedAt: string;
+  componentChanges?: Array<ComponentChange>;
   [key: string]: unknown;
 }
 
@@ -3655,6 +3700,21 @@ export interface PublicWhatsAppConfig {
   [key: string]: unknown;
 }
 
+export interface PublicationComponent {
+  /** The status page resource (component). */
+  resourceUid: string;
+  /** The component's public display name. */
+  name: string;
+  impact: ComponentImpact;
+  since: string;
+  /** Display name of the user who set the level. Absent when the auto-publish automation set it, or a caller without a user (see setByKind). */
+  setBy?: string;
+  setByUid?: string;
+  /** Who set the level: a user, or an API token without a user (MCP). Absent only when the auto-publish automation set it; the automation never overwrites a level whose setByKind is set. */
+  setByKind?: 'user' | 'api_token' | (string & {});
+  [key: string]: unknown;
+}
+
 export interface PublicationUpdate {
   translations?: Translations;
   uid: string;
@@ -3673,6 +3733,8 @@ export interface PublicationUpdate {
   publishedAt: string;
   /** Absent for updates generated by the auto-publish pipeline — a machine post has no author, and attributing it to a human would be a lie the UI then renders. */
   authorUid?: string;
+  /** The component impact changes this update made. */
+  componentChanges?: Array<ComponentChange>;
   [key: string]: unknown;
 }
 
@@ -3850,6 +3912,23 @@ export interface ReportScheduleListResponse {
 
 export interface RequestPasswordResetRequest {
   email: string;
+  [key: string]: unknown;
+}
+
+export interface ResetCheckHistoryResponse {
+  checkUid: string;
+  /** The requested date (now when a future date was asked). */
+  before: string;
+  /** The date the history is reset before: the end of the aggregated bucket `before` falls in, else `before`. */
+  effectiveBefore: string;
+  /** Result rows deleted, raw and aggregated. */
+  deletedResults: number;
+  /** Resolved incidents deleted. */
+  deletedIncidents: number;
+  /** Status page publications withdrawn with them. */
+  deletedPublications: number;
+  /** True when nothing was deleted. */
+  dryRun: boolean;
   [key: string]: unknown;
 }
 
@@ -4139,6 +4218,8 @@ export interface StartDiscoveryScanRequest {
 export interface StatusCounts {
   operational: number;
   degraded: number;
+  /** Resources an open incident declares in partial outage. */
+  partial: number;
   down: number;
   maintenance: number;
   unknown: number;
@@ -4213,7 +4294,14 @@ export interface StatusPage {
   recentUpdates?: Array<StatusUpdatePublic>;
   createdAt?: string;
   /** Page-level rollup computed server-side from the live status of every resource on the page, so the public views, the summary endpoint, and the SVG badge always agree. Only populated on the live public view paths (GET /api/v1/status-pages/{org} and GET /api/v1/status-pages/{org}/{slug}) — omitted on ... */
-  overallStatus?: 'operational' | 'degraded' | 'down' | 'maintenance' | 'unknown' | (string & {});
+  overallStatus?:
+    | 'operational'
+    | 'degraded'
+    | 'partial'
+    | 'down'
+    | 'maintenance'
+    | 'unknown'
+    | (string & {});
   /** Same population rule as overallStatus. */
   statusCounts?: StatusCounts;
   /** Currently-open incident publications for this page. Same population rule as overallStatus (public view paths only). Every field on them is operator-authored or templated from the page's own public resource names — probe output, error strings and results.output never reach this payload. */
@@ -4275,6 +4363,7 @@ export interface StatusPageResource {
   /** True when the row was materialized by the section's selector and is owned by it (spec 2026-08-29-11). Deleting it, re-targeting it, writing its `position`, or reordering it away from the arrangement the reconciler maintains all answer `409 CONFLICT` — those edits would be undone on the next ... */
   managedBySelector?: boolean;
   position: number;
+  impact?: ComponentImpact;
   createdAt?: string;
   [key: string]: unknown;
 }
@@ -4289,6 +4378,17 @@ export interface StatusPageSection {
   name: string;
   slug: string;
   position: number;
+  settings?: StatusPageSectionSettings;
+  /** The section's own live status, computed by the server from the same inputs as the page's `overallStatus`. An empty section is `operational`. Public view payloads only. */
+  status?:
+    | 'operational'
+    | 'degraded'
+    | 'partial'
+    | 'down'
+    | 'maintenance'
+    | 'unknown'
+    | (string & {});
+  statusCounts?: StatusCounts;
   /** The section's dynamic-membership rule, absent on a hand-curated section. Returned on AUTHENTICATED responses only — the public page payload omits it, since a selector spells out the organization's internal label taxonomy. */
   selector?: {
     /** Select every non-internal check in the organization. */
@@ -4323,6 +4423,24 @@ export interface StatusPageSectionSelector {
   labels?: Record<string, string>;
   /** Select every check in one check group. Accepts the group's UID or slug on input; stored and returned as the canonical UID, scoped to the status page's organization. A group in another organization or a deleted group is rejected with VALIDATION_ERROR. */
   checkGroupUid?: string;
+  [key: string]: unknown;
+}
+
+/** Display settings of a section, on admin and public payloads. */
+export interface StatusPageSectionSettings {
+  /** Number of columns the public page lays the section's rows out in. 1 when unset. Phones always show one column. */
+  columns: number;
+  /** The public page starts the section closed, unless the section is not fully operational (it then always opens). False when unset. */
+  collapsedByDefault: boolean;
+  [key: string]: unknown;
+}
+
+/** Display settings of a section. Omit the object, or a key in it, to leave it unchanged (on create: the default). */
+export interface StatusPageSectionSettingsInput {
+  /** 1, 2 or 3. Any other value is a VALIDATION_ERROR. */
+  columns?: number;
+  /** Start the section closed on the public page. Defaults to false. */
+  collapsedByDefault?: boolean;
   [key: string]: unknown;
 }
 
@@ -4373,7 +4491,14 @@ export interface StatusPageSubscriberListResponse {
 
 /** The lightweight "is it up?" public rollup — a cheap alternative to the full status page view (no sections, no per-resource availability/ response-time series). */
 export interface StatusPageSummary {
-  status: 'operational' | 'degraded' | 'down' | 'maintenance' | 'unknown' | (string & {});
+  status:
+    | 'operational'
+    | 'degraded'
+    | 'partial'
+    | 'down'
+    | 'maintenance'
+    | 'unknown'
+    | (string & {});
   counts: StatusCounts;
   /** Page-level uptime over the page's historyPeriod — the same number, by the same definition, as the full page view's field of this name. Omitted when the page hides availability or nothing has reported yet. */
   overallAvailabilityPct?: number;
@@ -4583,6 +4708,8 @@ export interface ThemeTokens {
   border?: string;
   statusOk?: string;
   statusWarning?: string;
+  /** Partial outage color (a declared component impact). */
+  statusPartial?: string;
   statusError?: string;
   [key: string]: unknown;
 }
@@ -4741,6 +4868,8 @@ export interface UpdateIncidentPublicationRequest {
   state?: 'investigating' | 'identified' | 'monitoring' | 'resolved' | (string & {});
   /** One of minor | major | critical, or an empty string to clear the badge. */
   severity?: string;
+  /** Changes the listed components' impact levels (`operational` removes one); unlisted components keep theirs. Resolving the publication closes every level. */
+  components?: Array<ComponentImpactRequest>;
   [key: string]: unknown;
 }
 
@@ -4937,6 +5066,7 @@ export interface UpdateStatusPageSectionRequest {
   name?: string;
   slug?: string;
   position?: number;
+  settings?: StatusPageSectionSettingsInput;
   /** Three-state. Omit the key to leave the membership rule alone, send an object to replace it, or send `null` to clear it — which turns the section back into a hand-curated one and removes the resources the selector owned. */
   selector?: {
     /** Select every non-internal check in the organization. */
