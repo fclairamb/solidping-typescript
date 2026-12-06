@@ -296,6 +296,7 @@ import type {
   UpdateStatusUpdateRequest,
   UpdateSupportThreadRequest,
   UpsertCheckRequest,
+  UsageResponse,
   ValidateCheckRequest,
   ValidateCheckResponse,
   ValidateDocumentRequest,
@@ -1210,6 +1211,7 @@ export const OPERATIONS = {
     pathParams: ['key'],
     queryParams: [],
   },
+  getUsage: { method: 'GET', path: '/api/v1/system/usage', pathParams: [], queryParams: [] },
   getVersion: { method: 'GET', path: '/api/mgmt/version', pathParams: [], queryParams: [] },
   impersonateUser: {
     method: 'POST',
@@ -2895,6 +2897,8 @@ export type GetSystemJobChainItem = AdminJob;
 export type GetSystemJobStatsResponse = JobsStatsResponse;
 
 export type GetSystemParameterResponse = SystemParameter;
+
+export type GetUsageResponse = UsageResponse;
 
 export type GetVersionResponse = VersionResponse;
 

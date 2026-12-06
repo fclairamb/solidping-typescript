@@ -2941,6 +2941,8 @@ export interface MeResponse {
     expiresAt?: string;
     [key: string]: unknown;
   };
+  /** True only for a super admin when no master key is configured: stored secrets are in plaintext until SP_ENCRYPTION_MASTER_KEY (or SP_ENCRYPTION_MASTER_KEY_FILE) is set. Absent otherwise. */
+  credentialsEncryptionDisabled?: boolean;
   [key: string]: unknown;
 }
 
@@ -4448,6 +4450,7 @@ export interface StatusPageSectionSettingsInput {
 export interface StatusPageSettings {
   availability?: AvailabilitySettings;
   theme?: ThemeSettings;
+  subscriptions?: SubscriptionsSettings;
   [key: string]: unknown;
 }
 
@@ -4560,6 +4563,13 @@ export interface StatusUpdatePublic {
   linkUrl?: string;
   kind: string;
   publishedAt: string;
+  [key: string]: unknown;
+}
+
+/** Visitor subscription widget of a status page (email double opt-in and RSS/Atom link). Replaced as a whole on update; null resets it. */
+export interface SubscriptionsSettings {
+  /** Hide the widget on the public page. The subscribe endpoints and the feeds keep answering. Default false. */
+  hidden?: boolean;
   [key: string]: unknown;
 }
 
@@ -5184,6 +5194,21 @@ export interface UpsertCheckRequest {
   labels?: Record<string, string>;
   /** Replaces the full dependsOn set when present. Omit to leave deps unchanged; pass `[]` to clear. */
   dependsOn?: Array<ExportedDependency>;
+  [key: string]: unknown;
+}
+
+export interface UsageResponse {
+  enabled: boolean;
+  /** One of opt_out, run_mode, dev_build; empty when enabled. */
+  disabledReason: string;
+  endpoint: string;
+  optOutEnvVar: string;
+  nextPingAt?: string;
+  lastSentAt?: string;
+  /** ok, or error: <HTTP status or network error class>. */
+  lastStatus: string;
+  /** The exact ping payload (schemaVersion, installUid, date, version, context, metrics). */
+  payload: Record<string, unknown>;
   [key: string]: unknown;
 }
 
