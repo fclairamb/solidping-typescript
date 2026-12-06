@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/fclairamb/solidping-typescript/compare/v0.3.0...v0.4.0) (2026-12-06)
+
+
+The client now follows the SolidPing API up to v0.65.0.
+
+### Features
+
+* **api:** system: read the anonymous usage ping's state and its exact payload (`getUsage`, `UsageResponse`) ([#22](https://github.com/fclairamb/solidping-typescript/issues/22))
+* **api:** status pages: configure the visitor subscription widget (`subscriptions` in a page's settings, `SubscriptionsSettings`, with `hidden` to hide it on the public page) ([#22](https://github.com/fclairamb/solidping-typescript/issues/22))
+* **api:** `getCurrentUser` reports `credentialsEncryptionDisabled` to a super admin when stored secrets are not encrypted ([#22](https://github.com/fclairamb/solidping-typescript/issues/22))
+* **api:** SolidPing API bumped from v0.64.0 to [v0.65.0](https://github.com/fclairamb/solidping-typescript/commit/ffe5a7d9c62bc80ddbd053b3331b8f4c9ac73bec) ([#22](https://github.com/fclairamb/solidping-typescript/issues/22))
+
 ## [0.3.0](https://github.com/fclairamb/solidping-typescript/compare/v0.2.0...v0.3.0) (2026-12-04)
 
 The client now follows the SolidPing API up to v0.64.0.
