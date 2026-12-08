@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/fclairamb/solidping-typescript/compare/v0.4.0...v0.5.0) (2026-12-08)
+
+The client now follows the SolidPing API up to v0.66.0.
+
+### Features
+
+* **api:** teams: manage teams, their members and their rights on check groups (`listTeams`, `createTeam`, `getTeam`, `updateTeam`, `deleteTeam`, `addTeamMember`, `removeTeamMember`, `setTeamLink`, `removeTeamLink`, `listCheckGroupTeams`), and checks and check groups report whether the caller may edit them (`canEdit`) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
+* **api:** check groups: nest a group in another (`parentUid`), and get a free slug for a name (`suggestCheckGroupSlug`) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
+* **api:** incidents: a declared incident covers any number of checks and check groups (`checks`, `checkGroups`, `targets`), editable while it is open (`addIncidentTargets`, `removeIncidentTarget`) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
+* **api:** status pages: a component can aggregate checks picked by labels or by hand (`selector`, `ResourceSelector`) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
+* **api:** the dependency graph can include checks without dependencies (`includeIsolated`), and a super admin can preview the daily scheduling review (`getSchedulingReview`) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
+* **api:** SolidPing API bumped from v0.65.0 to [v0.66.0](https://github.com/fclairamb/solidping-typescript/commit/0864124ba7ba5d8617fed825b2a92cb7e03cd088) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
+
 ## [0.4.0](https://github.com/fclairamb/solidping-typescript/compare/v0.3.0...v0.4.0) (2026-12-06)
 
 
