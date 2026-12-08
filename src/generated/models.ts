@@ -551,6 +551,8 @@ export interface ChannelTestResult {
 }
 
 export interface Check {
+  /** Whether the caller may edit the check: true for the user role and above, and for a viewer whose team has the edit right on the check's group or one of its parents. Absent where the answer does not depend on the caller (bulk and import responses). */
+  canEdit?: boolean;
   uid: string;
   name?: string;
   slug?: string;
@@ -808,8 +810,11 @@ export interface CheckGroup {
   slug: string;
   description?: string;
   sortOrder: number;
+  /** Parent group. Absent for a top-level group. Groups nest up to 3 levels, and anything that targets a group (filters, maintenance windows, status page sections, declared incidents, escalation policy inheritance) covers its sub-groups too. */
+  parentUid?: string;
+  /** Number of checks directly in this group, sub-groups excluded. */
   checkCount: number;
-  /** Derived, read-time rollup of the group's enabled member checks, worst-of down > validating > warning > stale > up: "down" if all considered members are down, "degraded" if some (not all) are down, "validating" if none are down but at least one is validating, "warning" if none are down/validating ... */
+  /** Derived, read-time rollup of the enabled checks of the group and its sub-groups, worst-of down > validating > warning > stale > up: "down" if all considered members are down, "degraded" if some (not all) are down, "validating" if none are down but at least one is validating, "warning" if none are ... */
   status:
     | 'created'
     | 'up'
@@ -819,10 +824,12 @@ export interface CheckGroup {
     | 'warning'
     | 'stale'
     | (string & {});
-  /** Count of enabled member checks per status (wire status name -> count), omitting statuses with zero members. */
+  /** Count of enabled checks of the group and its sub-groups per status (wire status name -> count), omitting statuses with zero members. */
   memberStatusCounts?: Record<string, number>;
   /** Group-level escalation policy that member checks inherit when they have no policy of their own. Null = no group policy. */
   escalationPolicyUid?: string | null;
+  /** Whether the caller may edit the group: true for the user role and above, and for a viewer whose team has the edit right on it or on one of its parents. */
+  canEdit?: boolean;
   createdAt: string;
   updatedAt: string;
   [key: string]: unknown;
@@ -830,6 +837,41 @@ export interface CheckGroup {
 
 export interface CheckGroupListResponse {
   data?: Array<CheckGroup>;
+  [key: string]: unknown;
+}
+
+export interface CheckGroupSlugSuggestion {
+  /** The slug a create with this name and no slug would store now. */
+  slug: string;
+  /** The slug derived from the name, before any numeric suffix. */
+  base: string;
+  /** True when base is already used, so slug carries a suffix. */
+  taken: boolean;
+  [key: string]: unknown;
+}
+
+export interface CheckGroupSlugSuggestionRequest {
+  name: string;
+  [key: string]: unknown;
+}
+
+export interface CheckGroupTeam {
+  teamUid: string;
+  teamSlug: string;
+  teamName: string;
+  access: 'view' | 'edit' | (string & {});
+  /** The parent group the right comes from. Absent for a team linked to this group. */
+  inheritedFrom?: {
+    uid?: string;
+    slug?: string;
+    name?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export interface CheckGroupTeamListResponse {
+  data: Array<CheckGroupTeam>;
   [key: string]: unknown;
 }
 
@@ -866,6 +908,8 @@ export interface CheckJobView {
 
 /** A check as it appears on the list endpoint (GET /checks) — identical to Check except lastResult is the slim LastResultListItem shape and scheduling is never present (detail-only, see CheckScheduling). */
 export interface CheckListItem {
+  /** Whether the caller may edit the check: true for the user role and above, and for a viewer whose team has the edit right on the check's group or one of its parents. Absent where the answer does not depend on the caller (bulk and import responses). */
+  canEdit?: boolean;
   uid: string;
   name?: string;
   slug?: string;
@@ -1370,11 +1414,14 @@ export interface CreateChannelRequest {
 
 export interface CreateCheckGroupRequest {
   name: string;
+  /** 3-100 characters: a lowercase letter, then lowercase letters, digits or hyphens. Leave it out to have it derived from the name (with a -2, -3, ... suffix when taken); a slug you send that is taken is a 400, never renamed. */
   slug?: string;
   description?: string;
   sortOrder?: number;
   /** Group-level escalation policy member checks inherit. */
   escalationPolicyUid?: string;
+  /** Creates the group under another group, given by UID or slug. The result must not exceed 3 levels. */
+  parentUid?: string;
   [key: string]: unknown;
 }
 
@@ -1442,7 +1489,7 @@ export interface CreateCheckRequest {
     | 'vendor-status'
     | 'sleep'
     | (string & {});
-  /** Check-specific configuration (e.g., url, port, timeout). HTTP checks additionally accept `verifySsl` and `followRedirects` (both booleans, default true), `httpVersion` ("1.1", "2" or "3") and `capture_failure_response` (boolean, default false) — see the Check schema above for details. */
+  /** Check-specific configuration (e.g., url, port, timeout). HTTP checks additionally accept `verifySsl` and `followRedirects` (both booleans, default true), `httpVersion` ("1.1", "2" or "3"), `capture_failure_response` and `reuseConnections` (booleans, default false) — see the Check schema above for ... */
   config: Record<string, unknown>;
   enabled?: boolean;
   period?: string;
@@ -1675,12 +1722,14 @@ export interface CreateStatusPageRequest {
   [key: string]: unknown;
 }
 
-/** Exactly one of checkUid or checkGroupUid must be set; zero or both is a VALIDATION_ERROR naming both fields. */
+/** Exactly one of checkUid, checkGroupUid or selector must be set; zero or several is a VALIDATION_ERROR naming all three fields. */
 export interface CreateStatusPageResourceRequest {
-  /** Check UID or slug to attach as a resource. Mutually exclusive with checkGroupUid. */
+  /** Check UID or slug to attach as a resource. Mutually exclusive with checkGroupUid and selector. */
   checkUid?: string;
-  /** Check group UID or slug to attach as one aggregated resource. Mutually exclusive with checkUid. */
+  /** Check group UID or slug to attach as one aggregated resource. Mutually exclusive with checkUid and selector. */
   checkGroupUid?: string;
+  selector?: ResourceSelector;
+  /** Display name. Required with a selector. */
   publicName?: string;
   explanation?: string;
   /** Per-resource auto-publish override. ABSENT/null means "inherit the page setting", which is NOT the same as an explicit false — so a component can be excluded from (or included in) automatic publication independently of how the page itself is configured. */
@@ -1727,6 +1776,14 @@ export interface CreateSupportMessageRequest {
   [key: string]: unknown;
 }
 
+export interface CreateTeamRequest {
+  name: string;
+  /** Generated from the name when absent. */
+  slug?: string;
+  description?: string;
+  [key: string]: unknown;
+}
+
 export interface CreateTokenRequest {
   name: string;
   expiresAt?: string;
@@ -1753,10 +1810,14 @@ export interface DeclareIncidentRequest {
   title: string;
   severity?: 'critical' | 'major' | 'minor' | (string & {});
   description?: string;
-  /** Optional check UID or slug the incident is about. */
+  /** Optional check UID or slug the incident is about. Merged into `checks`. */
   check?: string;
-  /** Optional check group UID or slug. */
+  /** Optional check group UID or slug. Merged into `checkGroups`. */
   checkGroup?: string;
+  /** Check UIDs or slugs the incident covers. Duplicates are dropped. */
+  checks?: Array<string>;
+  /** Check group UIDs or slugs the incident covers: every check in the group, including checks added to it later. */
+  checkGroups?: Array<string>;
   [key: string]: unknown;
 }
 
@@ -1787,6 +1848,29 @@ export interface DependencyGraphNode {
   uid: string;
   slug: string;
   name: string;
+  /** The check's current health status. */
+  status:
+    | 'up'
+    | 'down'
+    | 'warning'
+    | 'degraded'
+    | 'stale'
+    | 'validating'
+    | 'created'
+    | 'unknown'
+    | (string & {});
+  /** When the check last changed status (unset when never reported). */
+  statusChangedAt?: string;
+  /** Check type (http, tcp, ...). */
+  type: string;
+  /** The check's group, when it belongs to one. */
+  checkGroupUid?: string;
+  /** Always present, even when false. */
+  enabled: boolean;
+  /** An active (open, not deleted) incident exists for this check. */
+  openIncident: boolean;
+  /** That incident is a rollup child or paging-suppressed (down, but paging under another node's root cause). */
+  incidentRolledUp: boolean;
   [key: string]: unknown;
 }
 
@@ -2541,6 +2625,8 @@ export interface IncidentDetail {
   details?: Record<string, unknown>;
   /** Evidence blobs attached to this incident (spec 2026-08-21-01). Present on the DETAIL endpoint only — the list endpoint never populates it. Today the only kind is `screenshot`: the image a browser check captured when the incident opened or reopened, for checks with the browser `screenshot` option ... */
   attachments?: Array<IncidentAttachment>;
+  /** The checks and check groups a declared incident covers. Present on every declared incident, absent on the others. */
+  targets?: Array<IncidentTarget>;
   [key: string]: unknown;
 }
 
@@ -2609,6 +2695,26 @@ export interface IncidentSnoozeRequest {
   /** Go duration string, e.g. "1h", "30m" */
   duration?: string;
   reason?: string;
+  [key: string]: unknown;
+}
+
+/** One check or check group a declared incident covers. Exactly one of `checkUid` / `checkGroupUid` is set. */
+export interface IncidentTarget {
+  uid: string;
+  checkUid?: string;
+  checkSlug?: string;
+  checkName?: string;
+  checkGroupUid?: string;
+  checkGroupSlug?: string;
+  checkGroupName?: string;
+  [key: string]: unknown;
+}
+
+export interface IncidentTargetsRequest {
+  /** Check UIDs or slugs to add. */
+  checks?: Array<string>;
+  /** Check group UIDs or slugs to add. */
+  checkGroups?: Array<string>;
   [key: string]: unknown;
 }
 
@@ -3941,6 +4047,13 @@ export interface ResetPasswordRequest {
   [key: string]: unknown;
 }
 
+/** Membership rule of an aggregate status page component (issue #1273). Exactly one of `labels` (every non-internal check carrying ALL these exact key=value labels) or `checkUids` (checks picked by hand, UIDs or slugs on input, stored as UIDs). Membership is materialized by the server when checks or ... */
+export interface ResourceSelector {
+  labels?: Record<string, string>;
+  checkUids?: Array<string>;
+  [key: string]: unknown;
+}
+
 /** Present when the requested raw result UID had already been rolled up into an aggregation; describes the substitution. */
 export interface ResultFallbackInfo {
   /** The originally requested (now-deleted) raw result UID. */
@@ -4126,6 +4239,60 @@ export interface SLOWindow {
   [key: string]: unknown;
 }
 
+export interface SchedulingLoadStats {
+  mean?: number;
+  peak?: number;
+  peakRatio?: number;
+  excess?: number;
+  crowdedSeconds?: number;
+  [key: string]: unknown;
+}
+
+export interface SchedulingRegionSizing {
+  /** Job region; empty for region-less jobs. */
+  region?: string;
+  workers?: number;
+  capacity?: number;
+  fastLaneReserved?: number;
+  avgBusy?: number;
+  peakBusy?: number;
+  delayP95Ms?: number;
+  verdict?: 'add' | 'remove' | 'ok' | 'unknown' | (string & {});
+  recommendedCapacity?: number;
+  advice?: string;
+  [key: string]: unknown;
+}
+
+/** One scheduling review: the spread plan (moves, per-region load stats before and after) and the per-region sizing verdicts. */
+export interface SchedulingReview {
+  at?: string;
+  checks?: number;
+  movableChecks?: number;
+  applied?: number;
+  rescheduled?: number;
+  dryRun?: boolean;
+  spread?: {
+    moves?: Array<{
+      checkUid?: string;
+      from?: number;
+      to?: number;
+      delta?: number;
+      [key: string]: unknown;
+    }>;
+    before?: Record<string, SchedulingLoadStats>;
+    after?: Record<string, SchedulingLoadStats>;
+    dropped?: boolean;
+    [key: string]: unknown;
+  };
+  sizing?: Array<SchedulingRegionSizing>;
+  [key: string]: unknown;
+}
+
+export interface SchedulingReviewResponse {
+  data?: SchedulingReview;
+  [key: string]: unknown;
+}
+
 export interface SetCheckChannelsRequest {
   connectionUids: Array<string>;
   [key: string]: unknown;
@@ -4170,6 +4337,14 @@ export interface SetSystemParameterRequest {
   value?: unknown;
   /** Whether this is a secret parameter (optional, defaults to false) */
   secret?: boolean;
+  [key: string]: unknown;
+}
+
+export interface SetTeamLinkRequest {
+  entityType: 'check_group' | (string & {});
+  /** UID or slug of the entity. */
+  entityUid: string;
+  access: 'view' | 'edit' | (string & {});
   [key: string]: unknown;
 }
 
@@ -4351,13 +4526,23 @@ export interface StatusPageListResponse {
   [key: string]: unknown;
 }
 
-/** A component displayed on a status page section. It targets either a single check (checkUid) or a whole check group (checkGroupUid) — exactly one is set. A group resource renders as ONE aggregated component: rolled up status, weighted-average availability across its members, and maintenance from a ... */
+/** A component displayed on a status page section. It targets a single check (checkUid), a whole check group (checkGroupUid), or an aggregate of checks picked by labels or by hand (selector) — exactly one is set on the authenticated payload. A group or an aggregate renders as ONE component: rolled up ... */
 export interface StatusPageResource {
   uid: string;
   /** Set when the resource targets an individual check. */
   checkUid?: string;
   /** Set when the resource targets a check group. */
   checkGroupUid?: string;
+  selector?: ResourceSelector;
+  /** Aggregate only, AUTHENTICATED responses only: how many checks the aggregate currently rolls up. */
+  memberCount?: number;
+  /** Aggregate only, AUTHENTICATED responses only: how many checks match the selector before the 200-member cap. */
+  selectorMatchTotal?: number;
+  /** Aggregate only, AUTHENTICATED responses only: true when more than 200 checks match, and only the first 200 by name are members. */
+  selectorTruncated?: boolean;
+  /** Aggregate only, AUTHENTICATED responses only: hand-picked checks that no longer exist (deleted). They stay in the stored list and are not members. */
+  selectorMissingCheckUids?: Array<string>;
+  /** Display name. Required for an aggregate, which has no check or group name to fall back on. */
   publicName?: string;
   explanation?: string;
   /** Per-resource auto-publish override. ABSENT/null means "inherit the page setting", which is NOT the same as an explicit false — a page can therefore be flipped on or off without rewriting every resource's intent. */
@@ -4670,6 +4855,44 @@ export interface SystemParameterListResponse {
   [key: string]: unknown;
 }
 
+/** A named list of members of the organization, linked to entities with a right (spec 2026-12-08-03). */
+export interface Team {
+  uid: string;
+  slug: string;
+  name: string;
+  description?: string;
+  members: Array<TeamMember>;
+  links: Array<TeamLink>;
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
+export interface TeamLink {
+  uid: string;
+  entityType: 'check_group' | (string & {});
+  entityUid: string;
+  entityName?: string;
+  entitySlug?: string;
+  access: 'view' | 'edit' | (string & {});
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
+export interface TeamListResponse {
+  data: Array<Team>;
+  [key: string]: unknown;
+}
+
+export interface TeamMember {
+  userUid: string;
+  email: string;
+  name?: string;
+  createdAt: string;
+  [key: string]: unknown;
+}
+
 export interface TelegramLinkRequest {
   /** The password currently on the account. Required when Sign in with Telegram is on, unless the account has no password (it then needs a sign-in within the last 10 minutes). Ignored otherwise. */
   currentPassword?: string;
@@ -4800,6 +5023,8 @@ export interface UpdateCheckGroupRequest {
   sortOrder?: number;
   /** A UID sets the group policy; an empty string clears it; omit to leave unchanged. */
   escalationPolicyUid?: string;
+  /** Moves the group with its sub-groups: a group UID or slug puts it under that group, an empty string moves it to the top level, omit to leave unchanged. A move under itself or one of its sub-groups, or one that would exceed 3 levels, is a 400 VALIDATION_ERROR. */
+  parentUid?: string;
   [key: string]: unknown;
 }
 
@@ -5058,12 +5283,14 @@ export interface UpdateStatusPageRequest {
   [key: string]: unknown;
 }
 
-/** Supplying checkUid or checkGroupUid switches the resource's target kind; supplying both is a VALIDATION_ERROR naming both fields, and supplying neither leaves the target untouched. */
+/** Supplying checkUid, checkGroupUid or selector switches the resource's target kind (a selector on an aggregate replaces its rule); supplying more than one is a VALIDATION_ERROR naming all three fields, and supplying none leaves the target untouched. Leaving the aggregate kind drops its selector and ... */
 export interface UpdateStatusPageResourceRequest {
   /** Switch the resource to target this check (UID or slug). */
   checkUid?: string;
   /** Switch the resource to target this check group (UID or slug). */
   checkGroupUid?: string;
+  selector?: ResourceSelector;
+  /** Display name. An aggregate cannot clear it, and switching to an aggregate needs one. */
   publicName?: string;
   explanation?: string;
   /** Per-resource auto-publish override, which is three-state. OMITTING the key leaves the override exactly as it is; sending an explicit `null` RESETS it to "inherit the page setting"; sending true or false pins it. Those are three distinct outcomes, so the server detects key presence on the raw body ... */
@@ -5111,6 +5338,14 @@ export interface UpdateStatusUpdateRequest {
 export interface UpdateSupportThreadRequest {
   status?: 'open' | 'pending' | 'closed' | (string & {});
   subject?: string;
+  [key: string]: unknown;
+}
+
+export interface UpdateTeamRequest {
+  name?: string;
+  slug?: string;
+  /** An empty string clears it. */
+  description?: string;
   [key: string]: unknown;
 }
 
@@ -5176,7 +5411,7 @@ export interface UpsertCheckRequest {
     | 'vendor-status'
     | 'sleep'
     | (string & {});
-  /** Check-specific configuration. HTTP checks additionally accept `verifySsl` and `followRedirects` (both booleans, default true), `httpVersion` ("1.1", "2" or "3") and `capture_failure_response` (boolean, default false) — see the Check schema above for details. */
+  /** Check-specific configuration. HTTP checks additionally accept `verifySsl` and `followRedirects` (both booleans, default true), `httpVersion` ("1.1", "2" or "3"), `capture_failure_response` and `reuseConnections` (booleans, default false) — see the Check schema above for details. */
   config: Record<string, unknown>;
   enabled?: boolean;
   period?: string;

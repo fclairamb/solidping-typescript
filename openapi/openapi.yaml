@@ -56,6 +56,8 @@ tags:
     description: Service-level objectives, error budgets, and scheduled uptime reports
   - name: Check Groups
     description: Check group management
+  - name: Teams
+    description: Teams and their rights on check groups (admin)
   - name: Severities
     description: Severity primitives (channel-set bundles)
   - name: Labels
@@ -209,6 +211,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CostDistributionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/mgmt/scheduling/review:
+    get:
+      tags: [Management]
+      summary: Scheduling review (dry run)
+      description: >
+        Runs the daily scheduling review now, as a dry run: how crowded each
+        region's per-second check load is, the checks the next review would
+        move to spread it, and whether each region has too few or too many
+        check runners. Nothing is written. Read-only and super-admin guarded.
+      operationId: getSchedulingReview
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Scheduling review report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulingReviewResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -3414,6 +3440,13 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/OrgPath"
+        - name: includeIsolated
+          in: query
+          required: false
+          description: When true, checks with no dependency edges are included as edge-less nodes. Default false.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Dependency graph
@@ -4477,7 +4510,9 @@ paths:
           description: >-
             Filter by check UID or slug (comma-separated for multiple). At most
             100 entries, empty and repeated ones included; more is a 400
-            VALIDATION_ERROR. Repeated identifiers are looked up once.
+            VALIDATION_ERROR. Repeated identifiers are looked up once. Also
+            returns the declared incidents covering one of those checks,
+            directly or through its check group.
           schema:
             type: string
         - name: state
@@ -4548,12 +4583,19 @@ paths:
       summary: Declare an incident
       description: >-
         Opens an incident that no check failure produced ("payments are slow,
-        customers complain"), with `source: declared`. It may name a check or
-        a check group, or nothing. The check pipeline never matches, bumps or
-        auto-resolves a declared incident: only a human resolves it. It emits
-        `incident.created` with the caller as actor and runs the normal
-        notification and escalation fan-out (the check's channels, or the
-        org's default channels when it names no check).
+        customers complain"), with `source: declared`. It may cover any number
+        of checks and check groups (at most 50 in total), or none. The check
+        pipeline never matches, bumps or auto-resolves a declared incident:
+        only a human resolves it. While it is open, the checks it covers
+        (directly, or as members of a covered group, resolved live) still open
+        their own incidents, attached to it (`causedByIncidentUid`) and
+        suppressed (`pagingSuppressed`): they do not page. Their incidents
+        already open are attached too. When it resolves, an attached check that
+        recovered is detached silently and one still failing pages. It emits
+        `incident.created` with the caller as actor (payload `targets`) and
+        notifies the union of the covered checks' channels, or the org's
+        default channels when there are none. Escalation follows the one
+        target's policy, or the org default with several targets.
       operationId: declareIncident
       security:
         - bearerAuth: []
@@ -4578,12 +4620,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-        "409":
-          description: The named check group already has an open incident.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
 
   /api/v1/orgs/{org}/incidents/insights:
     get:
@@ -4933,6 +4969,82 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /api/v1/orgs/{org}/incidents/{uid}/targets:
+    post:
+      tags: [Incidents]
+      summary: Add targets to a declared incident
+      description: >-
+        Adds checks and check groups (UIDs or slugs) to an open declared
+        incident. A target already there is a no-op. Records one
+        `incident.targets_changed` event (payload `added`, `removed`) when
+        something was added, and attaches the open incidents of the newly
+        covered checks. At most 50 targets in total.
+      operationId: addIncidentTargets
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - $ref: "#/components/parameters/IncidentUidPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncidentTargetsRequest"
+      responses:
+        "200":
+          description: The incident with its targets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/orgs/{org}/incidents/{uid}/targets/{targetUid}:
+    delete:
+      tags: [Incidents]
+      summary: Remove a target from a declared incident
+      description: >-
+        Removes one check or check group from an open declared incident and
+        records one `incident.targets_changed` event. The attached incidents of
+        the checks it no longer covers are re-evaluated: a recovered one is
+        detached silently, a failing one pages.
+      operationId: removeIncidentTarget
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - $ref: "#/components/parameters/IncidentUidPath"
+        - name: targetUid
+          in: path
+          required: true
+          description: The target's `uid`, from the incident's `targets`.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The incident with its remaining targets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/orgs/{org}/incidents/{uid}/postmortem:
     put:
@@ -8905,6 +9017,39 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/orgs/{org}/check-groups/slug-suggestion:
+    post:
+      tags: [Check Groups]
+      summary: Preview the slug a new check group would get
+      description: |
+        Answers the slug a check group created with this name and no slug would get
+        right now, including the numeric suffix when the derived slug is taken. A
+        preview only: another create can take that slug first.
+      operationId: suggestCheckGroupSlug
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckGroupSlugSuggestionRequest"
+      responses:
+        "200":
+          description: The suggested slug
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckGroupSlugSuggestion"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/orgs/{org}/check-groups/{uid}:
     get:
       tags: [Check Groups]
@@ -8966,6 +9111,32 @@ paths:
       responses:
         "204":
           description: Check group deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/orgs/{org}/check-groups/{uid}/teams:
+    get:
+      tags: [Check Groups]
+      summary: List the teams with a right on a check group
+      description: >
+        The teams linked to the group, then the ones it inherits from its
+        parents, nearest first. A team with the edit right on a group edits
+        it, its sub-groups and their checks. Readable by every member.
+      operationId: listCheckGroupTeams
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - $ref: "#/components/parameters/CheckGroupUidPath"
+      responses:
+        "200":
+          description: Teams of the check group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckGroupTeamListResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -10294,6 +10465,307 @@ paths:
       responses:
         "204":
           description: Parameter deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/orgs/{org}/teams:
+    get:
+      tags: [Teams]
+      summary: List teams
+      description: >
+        The teams of the organization, with their members and their rights.
+        Admin only.
+      operationId: listTeams
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+      responses:
+        "200":
+          description: Teams
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Teams]
+      summary: Create a team
+      description: >
+        Creates an empty team. Without a slug, one is generated from the name.
+        Admin only.
+      operationId: createTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTeamRequest"
+      responses:
+        "201":
+          description: Team created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/orgs/{org}/teams/{team}:
+    get:
+      tags: [Teams]
+      summary: Get a team
+      description: Admin only.
+      operationId: getTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Team
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Teams]
+      summary: Update a team
+      description: Renames a team, changes its slug or its description. Admin only.
+      operationId: updateTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTeamRequest"
+      responses:
+        "200":
+          description: Team updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Teams]
+      summary: Delete a team
+      description: >
+        Deletes the team, its members and its links. The rights it gave end
+        at once. Admin only.
+      operationId: deleteTeam
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Team deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/orgs/{org}/teams/{team}/members/{userUid}:
+    put:
+      tags: [Teams]
+      summary: Add a member to a team
+      description: >
+        Adds a member of the organization to the team. Adding a member twice
+        changes nothing. Admin only.
+      operationId: addTeamMember
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+        - name: userUid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Team with its members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Teams]
+      summary: Remove a member from a team
+      description: Admin only.
+      operationId: removeTeamMember
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+        - name: userUid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Member removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/orgs/{org}/teams/{team}/links:
+    put:
+      tags: [Teams]
+      summary: Give a team a right on an entity
+      description: >
+        Creates the link, or changes the right of the existing one. Today the
+        entity is a check group (UID or slug). The edit right lets members of
+        the team edit the group, its sub-groups and their checks, on top of
+        their role: a link only adds rights. The view right changes nothing
+        until the guest role exists. Admin only.
+      operationId: setTeamLink
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTeamLinkRequest"
+      responses:
+        "200":
+          description: Team with its links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/orgs/{org}/teams/{team}/links/{entityType}/{entityUid}:
+    delete:
+      tags: [Teams]
+      summary: Remove a team's right on an entity
+      description: Admin only.
+      operationId: removeTeamLink
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgPath"
+        - name: team
+          in: path
+          required: true
+          description: Team UID or slug
+          schema:
+            type: string
+        - name: entityType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [check_group]
+        - name: entityUid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Link removed
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -12191,6 +12663,102 @@ components:
         data:
           $ref: "#/components/schemas/CostDistribution"
 
+    SchedulingReviewResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/SchedulingReview"
+
+    SchedulingReview:
+      type: object
+      description: >
+        One scheduling review: the spread plan (moves, per-region load stats
+        before and after) and the per-region sizing verdicts.
+      properties:
+        at:
+          type: string
+          format: date-time
+        checks:
+          type: integer
+        movableChecks:
+          type: integer
+        applied:
+          type: integer
+        rescheduled:
+          type: integer
+        dryRun:
+          type: boolean
+        spread:
+          type: object
+          properties:
+            moves:
+              type: array
+              items:
+                type: object
+                properties:
+                  checkUid:
+                    type: string
+                  from:
+                    type: integer
+                  to:
+                    type: integer
+                  delta:
+                    type: integer
+            before:
+              type: object
+              additionalProperties:
+                $ref: "#/components/schemas/SchedulingLoadStats"
+            after:
+              type: object
+              additionalProperties:
+                $ref: "#/components/schemas/SchedulingLoadStats"
+            dropped:
+              type: boolean
+        sizing:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingRegionSizing"
+
+    SchedulingLoadStats:
+      type: object
+      properties:
+        mean:
+          type: number
+        peak:
+          type: number
+        peakRatio:
+          type: number
+        excess:
+          type: number
+        crowdedSeconds:
+          type: integer
+
+    SchedulingRegionSizing:
+      type: object
+      properties:
+        region:
+          type: string
+          description: Job region; empty for region-less jobs.
+        workers:
+          type: integer
+        capacity:
+          type: integer
+        fastLaneReserved:
+          type: integer
+        avgBusy:
+          type: number
+        peakBusy:
+          type: number
+        delayP95Ms:
+          type: number
+        verdict:
+          type: string
+          enum: [add, remove, ok, unknown]
+        recommendedCapacity:
+          type: integer
+        advice:
+          type: string
+
     LimitsRateLimit:
       type: object
       description: Rate-limit section of the limits response.
@@ -13286,6 +13854,13 @@ components:
     Check:
       type: object
       properties:
+        canEdit:
+          type: boolean
+          description: >-
+            Whether the caller may edit the check: true for the user role and
+            above, and for a viewer whose team has the edit right on the check's
+            group or one of its parents. Absent where the answer does not
+            depend on the caller (bulk and import responses).
         uid:
           type: string
           format: uuid
@@ -13336,7 +13911,20 @@ components:
             FAILING execution keeps what the probe received: status line,
             redacted response headers and a 16 KiB-capped body, stored on the
             incident it opens as `details.failureResponse`. Opt-in because a
-            response body can contain PII; never exposed on a status page).
+            response body can contain PII; never exposed on a status page) and
+            `reuseConnections` (boolean, default false — when true the probe
+            keeps its connection open between executions instead of opening
+            a fresh one, after re-resolving the host; the connection is
+            replaced at least every 10 minutes and after any failed probe.
+            Only for GET and HEAD, not with `unix_socket` or an SSH tunnel,
+            and only with a period of at most 90s).
+            SSL checks accept `requirePostQuantum` (boolean, default false —
+            when true the result is `warning` instead of `up` if the TLS
+            handshake does not negotiate a post-quantum key exchange such as
+            X25519MLKEM768; the output always reports `keyExchange` and
+            `postQuantum`) and `requirePostQuantumCertificate` (boolean,
+            default false — same, when a presented certificate is not signed
+            with ML-DSA; no public CA issues such certificates yet).
             See wiki/conventions/checker-config.md for the full per-type field
             reference.
         targetHost:
@@ -13728,7 +14316,10 @@ components:
             dns_time_ms, connect_time_ms, tls_time_ms, ttfb_time_ms,
             download_time_ms (only when the body was read) and
             redirect_time_ms (only after a redirect). Phases describe the
-            final hop of a redirect chain.
+            final hop of a redirect chain. Checks with `reuseConnections`
+            also record connection_reused (1 when the probe rode a connection
+            an earlier probe opened, so connect_time_ms and tls_time_ms are
+            absent, 0 otherwise).
 
     LastResultListItem:
       type: object
@@ -13980,9 +14571,9 @@ components:
           description: >-
             Check-specific configuration (e.g., url, port, timeout). HTTP
             checks additionally accept `verifySsl` and `followRedirects`
-            (both booleans, default true), `httpVersion` ("1.1", "2" or "3")
-            and `capture_failure_response` (boolean, default false) — see the
-            Check schema above for details.
+            (both booleans, default true), `httpVersion` ("1.1", "2" or "3"),
+            `capture_failure_response` and `reuseConnections` (booleans,
+            default false) — see the Check schema above for details.
         enabled:
           type: boolean
           default: true
@@ -14374,8 +14965,9 @@ components:
           description: >-
             Check-specific configuration. HTTP checks additionally accept
             `verifySsl` and `followRedirects` (both booleans, default true),
-            `httpVersion` ("1.1", "2" or "3") and `capture_failure_response`
-            (boolean, default false) — see the Check schema above for details.
+            `httpVersion` ("1.1", "2" or "3"), `capture_failure_response` and
+            `reuseConnections` (booleans, default false) — see the Check
+            schema above for details.
         enabled:
           type: boolean
           default: true
@@ -14917,7 +15509,7 @@ components:
 
     DependencyGraphNode:
       type: object
-      required: [uid, slug, name]
+      required: [uid, slug, name, status, type, enabled, openIncident, incidentRolledUp]
       properties:
         uid:
           type: string
@@ -14926,6 +15518,30 @@ components:
           type: string
         name:
           type: string
+        status:
+          type: string
+          enum: [up, down, warning, degraded, stale, validating, created, unknown]
+          description: The check's current health status.
+        statusChangedAt:
+          type: string
+          format: date-time
+          description: When the check last changed status (unset when never reported).
+        type:
+          type: string
+          description: Check type (http, tcp, ...).
+        checkGroupUid:
+          type: string
+          format: uuid
+          description: The check's group, when it belongs to one.
+        enabled:
+          type: boolean
+          description: Always present, even when false.
+        openIncident:
+          type: boolean
+          description: An active (open, not deleted) incident exists for this check.
+        incidentRolledUp:
+          type: boolean
+          description: That incident is a rollup child or paging-suppressed (down, but paging under another node's root cause).
 
     DependencyGraphEdge:
       type: object
@@ -15250,7 +15866,10 @@ components:
             dns_time_ms, connect_time_ms, tls_time_ms, ttfb_time_ms,
             download_time_ms (only when the body was read) and
             redirect_time_ms (only after a redirect). Phases describe the
-            final hop of a redirect chain.
+            final hop of a redirect chain. Checks with `reuseConnections`
+            also record connection_reused (1 when the probe rode a connection
+            an earlier probe opened, so connect_time_ms and tls_time_ms are
+            absent, 0 otherwise).
         output:
           type: object
           description: >
@@ -15535,6 +16154,13 @@ components:
             status page or a subscriber payload.
           items:
             $ref: "#/components/schemas/IncidentAttachment"
+        targets:
+          type: array
+          description: >-
+            The checks and check groups a declared incident covers. Present on
+            every declared incident, absent on the others.
+          items:
+            $ref: "#/components/schemas/IncidentTarget"
 
     IncidentActor:
       type: object
@@ -15853,10 +16479,61 @@ components:
           maxLength: 3000
         check:
           type: string
-          description: Optional check UID or slug the incident is about.
+          description: Optional check UID or slug the incident is about. Merged into `checks`.
         checkGroup:
           type: string
-          description: Optional check group UID or slug.
+          description: Optional check group UID or slug. Merged into `checkGroups`.
+        checks:
+          type: array
+          description: Check UIDs or slugs the incident covers. Duplicates are dropped.
+          items:
+            type: string
+        checkGroups:
+          type: array
+          description: >-
+            Check group UIDs or slugs the incident covers: every check in the
+            group, including checks added to it later.
+          items:
+            type: string
+
+    IncidentTargetsRequest:
+      type: object
+      properties:
+        checks:
+          type: array
+          description: Check UIDs or slugs to add.
+          items:
+            type: string
+        checkGroups:
+          type: array
+          description: Check group UIDs or slugs to add.
+          items:
+            type: string
+
+    IncidentTarget:
+      type: object
+      description: >-
+        One check or check group a declared incident covers. Exactly one of
+        `checkUid` / `checkGroupUid` is set.
+      required: [uid]
+      properties:
+        uid:
+          type: string
+          format: uuid
+        checkUid:
+          type: string
+          format: uuid
+        checkSlug:
+          type: string
+        checkName:
+          type: string
+        checkGroupUid:
+          type: string
+          format: uuid
+        checkGroupSlug:
+          type: string
+        checkGroupName:
+          type: string
 
     IncidentPostmortemRequest:
       type: object
@@ -17962,12 +18639,14 @@ components:
     StatusPageResource:
       type: object
       description: >-
-        A component displayed on a status page section. It targets either a
-        single check (checkUid) or a whole check group (checkGroupUid) — exactly
-        one is set. A group resource renders as ONE aggregated component: rolled
-        up status, weighted-average availability across its members, and
-        maintenance from a group- or member-targeted window. Its members are
-        never listed publicly.
+        A component displayed on a status page section. It targets a single
+        check (checkUid), a whole check group (checkGroupUid), or an aggregate
+        of checks picked by labels or by hand (selector) — exactly one is set
+        on the authenticated payload. A group or an aggregate renders as ONE
+        component: rolled up status, weighted-average availability across its
+        members, and maintenance from a window on the group or on any member.
+        Its members are never listed publicly. On the public payload an
+        aggregate carries none of checkUid, checkGroupUid or selector.
       required: [uid, position]
       properties:
         uid:
@@ -17981,8 +18660,36 @@ components:
           type: string
           format: uuid
           description: Set when the resource targets a check group.
+        selector:
+          $ref: "#/components/schemas/ResourceSelector"
+        memberCount:
+          type: integer
+          description: >-
+            Aggregate only, AUTHENTICATED responses only: how many checks the
+            aggregate currently rolls up.
+        selectorMatchTotal:
+          type: integer
+          description: >-
+            Aggregate only, AUTHENTICATED responses only: how many checks match
+            the selector before the 200-member cap.
+        selectorTruncated:
+          type: boolean
+          description: >-
+            Aggregate only, AUTHENTICATED responses only: true when more than
+            200 checks match, and only the first 200 by name are members.
+        selectorMissingCheckUids:
+          type: array
+          items:
+            type: string
+          description: >-
+            Aggregate only, AUTHENTICATED responses only: hand-picked checks
+            that no longer exist (deleted). They stay in the stored list and
+            are not members.
         publicName:
           type: string
+          description: >-
+            Display name. Required for an aggregate, which has no check or
+            group name to fall back on.
         explanation:
           type: string
         autoPublish:
@@ -18020,6 +18727,31 @@ components:
           type: string
           format: date-time
 
+    ResourceSelector:
+      type: object
+      description: >-
+        Membership rule of an aggregate status page component (issue #1273).
+        Exactly one of `labels` (every non-internal check carrying ALL these
+        exact key=value labels) or `checkUids` (checks picked by hand, UIDs or
+        slugs on input, stored as UIDs). Membership is materialized by the
+        server when checks or the page change, never computed while
+        rendering. Above 200 matches, the first 200 by name are members. A
+        check can feed any number of aggregates while staying in one group.
+        Unknown keys are a VALIDATION_ERROR. AUTHENTICATED responses only.
+      properties:
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+          maxProperties: 10
+          example: {tier: core}
+        checkUids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+
     StatusPageResourceListResponse:
       type: object
       properties:
@@ -18053,21 +18785,24 @@ components:
     CreateStatusPageResourceRequest:
       type: object
       description: >-
-        Exactly one of checkUid or checkGroupUid must be set; zero or both is a
-        VALIDATION_ERROR naming both fields.
+        Exactly one of checkUid, checkGroupUid or selector must be set; zero or
+        several is a VALIDATION_ERROR naming all three fields.
       properties:
         checkUid:
           type: string
           description: >-
             Check UID or slug to attach as a resource. Mutually exclusive with
-            checkGroupUid.
+            checkGroupUid and selector.
         checkGroupUid:
           type: string
           description: >-
             Check group UID or slug to attach as one aggregated resource.
-            Mutually exclusive with checkUid.
+            Mutually exclusive with checkUid and selector.
+        selector:
+          $ref: "#/components/schemas/ResourceSelector"
         publicName:
           type: string
+          description: Display name. Required with a selector.
         explanation:
           type: string
         autoPublish:
@@ -18084,9 +18819,11 @@ components:
     UpdateStatusPageResourceRequest:
       type: object
       description: >-
-        Supplying checkUid or checkGroupUid switches the resource's target kind;
-        supplying both is a VALIDATION_ERROR naming both fields, and supplying
-        neither leaves the target untouched.
+        Supplying checkUid, checkGroupUid or selector switches the resource's
+        target kind (a selector on an aggregate replaces its rule); supplying
+        more than one is a VALIDATION_ERROR naming all three fields, and
+        supplying none leaves the target untouched. Leaving the aggregate kind
+        drops its selector and members.
       properties:
         checkUid:
           type: string
@@ -18094,8 +18831,13 @@ components:
         checkGroupUid:
           type: string
           description: Switch the resource to target this check group (UID or slug).
+        selector:
+          $ref: "#/components/schemas/ResourceSelector"
         publicName:
           type: string
+          description: >-
+            Display name. An aggregate cannot clear it, and switching to an
+            aggregate needs one.
         explanation:
           type: string
         autoPublish:
@@ -19913,13 +20655,23 @@ components:
           type: string
         sortOrder:
           type: integer
+        parentUid:
+          type: string
+          format: uuid
+          description: >-
+            Parent group. Absent for a top-level group. Groups nest up to 3
+            levels, and anything that targets a group (filters, maintenance
+            windows, status page sections, declared incidents, escalation
+            policy inheritance) covers its sub-groups too.
         checkCount:
           type: integer
+          description: Number of checks directly in this group, sub-groups excluded.
         status:
           type: string
           enum: [created, up, down, validating, degraded, warning, stale]
           description: >-
-            Derived, read-time rollup of the group's enabled member checks,
+            Derived, read-time rollup of the enabled checks of the group and
+            its sub-groups,
             worst-of down > validating > warning > stale > up: "down" if all
             considered members are down, "degraded" if some (not all) are down,
             "validating" if none are down but at least one is validating,
@@ -19933,8 +20685,8 @@ components:
           additionalProperties:
             type: integer
           description: >-
-            Count of enabled member checks per status (wire status name ->
-            count), omitting statuses with zero members.
+            Count of enabled checks of the group and its sub-groups per status
+            (wire status name -> count), omitting statuses with zero members.
           example:
             up: 3
             down: 1
@@ -19945,12 +20697,172 @@ components:
           description: >-
             Group-level escalation policy that member checks inherit when they
             have no policy of their own. Null = no group policy.
+        canEdit:
+          type: boolean
+          description: >-
+            Whether the caller may edit the group: true for the user role and
+            above, and for a viewer whose team has the edit right on it or on
+            one of its parents.
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+
+    Team:
+      type: object
+      description: >
+        A named list of members of the organization, linked to entities with a
+        right (spec 2026-12-08-03).
+      required: [uid, slug, name, members, links, createdAt, updatedAt]
+      properties:
+        uid:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMember"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamLink"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TeamMember:
+      type: object
+      required: [userUid, email, createdAt]
+      properties:
+        userUid:
+          type: string
+          format: uuid
+        email:
+          type: string
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    TeamLink:
+      type: object
+      required: [uid, entityType, entityUid, access, createdAt, updatedAt]
+      properties:
+        uid:
+          type: string
+          format: uuid
+        entityType:
+          type: string
+          enum: [check_group]
+        entityUid:
+          type: string
+          format: uuid
+        entityName:
+          type: string
+        entitySlug:
+          type: string
+        access:
+          type: string
+          enum: [view, edit]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TeamListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Team"
+
+    CreateTeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+          description: Generated from the name when absent.
+        description:
+          type: string
+
+    UpdateTeamRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          description: An empty string clears it.
+
+    SetTeamLinkRequest:
+      type: object
+      required: [entityType, entityUid, access]
+      properties:
+        entityType:
+          type: string
+          enum: [check_group]
+        entityUid:
+          type: string
+          description: UID or slug of the entity.
+        access:
+          type: string
+          enum: [view, edit]
+
+    CheckGroupTeam:
+      type: object
+      required: [teamUid, teamSlug, teamName, access]
+      properties:
+        teamUid:
+          type: string
+          format: uuid
+        teamSlug:
+          type: string
+        teamName:
+          type: string
+        access:
+          type: string
+          enum: [view, edit]
+        inheritedFrom:
+          type: object
+          description: The parent group the right comes from. Absent for a team linked to this group.
+          properties:
+            uid:
+              type: string
+              format: uuid
+            slug:
+              type: string
+            name:
+              type: string
+
+    CheckGroupTeamListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckGroupTeam"
 
     CheckGroupListResponse:
       type: object
@@ -19968,6 +20880,10 @@ components:
           type: string
         slug:
           type: string
+          description: |
+            3-100 characters: a lowercase letter, then lowercase letters, digits or
+            hyphens. Leave it out to have it derived from the name (with a -2, -3, ...
+            suffix when taken); a slug you send that is taken is a 400, never renamed.
         description:
           type: string
         sortOrder:
@@ -19976,6 +20892,32 @@ components:
           type: string
           format: uuid
           description: Group-level escalation policy member checks inherit.
+        parentUid:
+          type: string
+          description: >-
+            Creates the group under another group, given by UID or slug. The
+            result must not exceed 3 levels.
+
+    CheckGroupSlugSuggestionRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+
+    CheckGroupSlugSuggestion:
+      type: object
+      required: [slug, base, taken]
+      properties:
+        slug:
+          type: string
+          description: The slug a create with this name and no slug would store now.
+        base:
+          type: string
+          description: The slug derived from the name, before any numeric suffix.
+        taken:
+          type: boolean
+          description: True when base is already used, so slug carries a suffix.
 
     UpdateCheckGroupRequest:
       type: object
@@ -19993,6 +20935,13 @@ components:
           description: >-
             A UID sets the group policy; an empty string clears it; omit to
             leave unchanged.
+        parentUid:
+          type: string
+          description: >-
+            Moves the group with its sub-groups: a group UID or slug puts it
+            under that group, an empty string moves it to the top level, omit
+            to leave unchanged. A move under itself or one of its sub-groups,
+            or one that would exceed 3 levels, is a 400 VALIDATION_ERROR.
 
     # Severity schemas
     Severity:
