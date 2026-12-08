@@ -49,6 +49,10 @@ import type {
   CheckConfigSchemaRef,
   CheckGroup,
   CheckGroupListResponse,
+  CheckGroupSlugSuggestion,
+  CheckGroupSlugSuggestionRequest,
+  CheckGroupTeam,
+  CheckGroupTeamListResponse,
   CheckJobListResponse,
   CheckJobResponse,
   CheckJobView,
@@ -94,6 +98,7 @@ import type {
   CreateStatusPageSectionRequest,
   CreateStatusUpdateRequest,
   CreateSupportMessageRequest,
+  CreateTeamRequest,
   CreateTokenRequest,
   CreateTokenResponse,
   DeclareIncidentRequest,
@@ -145,6 +150,7 @@ import type {
   IncidentPublication,
   IncidentPublicationListResponse,
   IncidentSnoozeRequest,
+  IncidentTargetsRequest,
   IntegrationIdentity,
   IntegrationIdentityListResponse,
   IntegrationIdentitySyncResponse,
@@ -233,12 +239,14 @@ import type {
   SLOListResponse,
   SLOStatusResponse,
   SLOStatusRow,
+  SchedulingReviewResponse,
   SetCheckChannelsRequest,
   SetEntitlementsRequest,
   SetIntegrationIdentityRequest,
   SetMaintenanceWindowChecksRequest,
   SetOrgParameterRequest,
   SetSystemParameterRequest,
+  SetTeamLinkRequest,
   Setup2FARequest,
   Setup2FAResponse,
   Severity,
@@ -265,6 +273,8 @@ import type {
   SwitchOrgRequest,
   SystemParameter,
   SystemParameterListResponse,
+  Team,
+  TeamListResponse,
   TelegramLinkRequest,
   TelegramLinkResponse,
   TestEmailRequest,
@@ -295,6 +305,7 @@ import type {
   UpdateStatusPageSectionRequest,
   UpdateStatusUpdateRequest,
   UpdateSupportThreadRequest,
+  UpdateTeamRequest,
   UpsertCheckRequest,
   UsageResponse,
   ValidateCheckRequest,
@@ -338,6 +349,12 @@ export const OPERATIONS = {
     pathParams: ['org', 'uid'],
     queryParams: [],
   },
+  addIncidentTargets: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/incidents/{uid}/targets',
+    pathParams: ['org', 'uid'],
+    queryParams: [],
+  },
   addMember: {
     method: 'POST',
     path: '/api/v1/orgs/{org}/members',
@@ -354,6 +371,12 @@ export const OPERATIONS = {
     method: 'POST',
     path: '/api/v1/orgs/{org}/users/me/notification-contacts',
     pathParams: ['org'],
+    queryParams: [],
+  },
+  addTeamMember: {
+    method: 'PUT',
+    path: '/api/v1/orgs/{org}/teams/{team}/members/{userUid}',
+    pathParams: ['org', 'team', 'userUid'],
     queryParams: [],
   },
   aiCheckContract: {
@@ -622,6 +645,12 @@ export const OPERATIONS = {
     pathParams: ['uid'],
     queryParams: [],
   },
+  createTeam: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/teams',
+    pathParams: ['org'],
+    queryParams: [],
+  },
   createToken: {
     method: 'POST',
     path: '/api/v1/orgs/{org}/tokens',
@@ -771,6 +800,12 @@ export const OPERATIONS = {
     method: 'DELETE',
     path: '/api/v1/system/parameters/{key}',
     pathParams: ['key'],
+    queryParams: [],
+  },
+  deleteTeam: {
+    method: 'DELETE',
+    path: '/api/v1/orgs/{org}/teams/{team}',
+    pathParams: ['org', 'team'],
     queryParams: [],
   },
   diffCheckVersion: {
@@ -1070,7 +1105,7 @@ export const OPERATIONS = {
     method: 'GET',
     path: '/api/v1/orgs/{org}/dependencies',
     pathParams: ['org'],
-    queryParams: [],
+    queryParams: ['includeIsolated'],
   },
   getOrgParameter: {
     method: 'GET',
@@ -1106,6 +1141,12 @@ export const OPERATIONS = {
   getSchedulingLaneLoad: {
     method: 'GET',
     path: '/api/v1/system/scheduling/lane-load',
+    pathParams: [],
+    queryParams: [],
+  },
+  getSchedulingReview: {
+    method: 'GET',
+    path: '/api/mgmt/scheduling/review',
     pathParams: [],
     queryParams: [],
   },
@@ -1211,6 +1252,12 @@ export const OPERATIONS = {
     pathParams: ['key'],
     queryParams: [],
   },
+  getTeam: {
+    method: 'GET',
+    path: '/api/v1/orgs/{org}/teams/{team}',
+    pathParams: ['org', 'team'],
+    queryParams: [],
+  },
   getUsage: { method: 'GET', path: '/api/v1/system/usage', pathParams: [], queryParams: [] },
   getVersion: { method: 'GET', path: '/api/mgmt/version', pathParams: [], queryParams: [] },
   impersonateUser: {
@@ -1284,6 +1331,12 @@ export const OPERATIONS = {
     path: '/api/v1/orgs/{org}/checks/{checkUid}/events',
     pathParams: ['org', 'checkUid'],
     queryParams: ['cursor', 'order', 'size'],
+  },
+  listCheckGroupTeams: {
+    method: 'GET',
+    path: '/api/v1/orgs/{org}/check-groups/{uid}/teams',
+    pathParams: ['org', 'uid'],
+    queryParams: [],
   },
   listCheckGroups: {
     method: 'GET',
@@ -1647,6 +1700,12 @@ export const OPERATIONS = {
     pathParams: [],
     queryParams: [],
   },
+  listTeams: {
+    method: 'GET',
+    path: '/api/v1/orgs/{org}/teams',
+    pathParams: ['org'],
+    queryParams: [],
+  },
   listUserNotifications: {
     method: 'GET',
     path: '/api/v1/orgs/{org}/users/{uid}/notifications',
@@ -1735,6 +1794,12 @@ export const OPERATIONS = {
     pathParams: ['org', 'check', 'connection'],
     queryParams: [],
   },
+  removeIncidentTarget: {
+    method: 'DELETE',
+    path: '/api/v1/orgs/{org}/incidents/{uid}/targets/{targetUid}',
+    pathParams: ['org', 'uid', 'targetUid'],
+    queryParams: [],
+  },
   removeMember: {
     method: 'DELETE',
     path: '/api/v1/orgs/{org}/members/{uid}',
@@ -1751,6 +1816,18 @@ export const OPERATIONS = {
     method: 'DELETE',
     path: '/api/v1/orgs/{org}/status-pages/{statusPageUid}/subscribers/{uid}',
     pathParams: ['org', 'statusPageUid', 'uid'],
+    queryParams: [],
+  },
+  removeTeamLink: {
+    method: 'DELETE',
+    path: '/api/v1/orgs/{org}/teams/{team}/links/{entityType}/{entityUid}',
+    pathParams: ['org', 'team', 'entityType', 'entityUid'],
+    queryParams: [],
+  },
+  removeTeamMember: {
+    method: 'DELETE',
+    path: '/api/v1/orgs/{org}/teams/{team}/members/{userUid}',
+    pathParams: ['org', 'team', 'userUid'],
     queryParams: [],
   },
   reorderStatusPageResources: {
@@ -1922,6 +1999,12 @@ export const OPERATIONS = {
     pathParams: ['key'],
     queryParams: [],
   },
+  setTeamLink: {
+    method: 'PUT',
+    path: '/api/v1/orgs/{org}/teams/{team}/links',
+    pathParams: ['org', 'team'],
+    queryParams: [],
+  },
   setup2FA: { method: 'POST', path: '/api/v1/auth/2fa/setup', pathParams: [], queryParams: [] },
   snoozeIncident: {
     method: 'POST',
@@ -1951,6 +2034,12 @@ export const OPERATIONS = {
     method: 'POST',
     path: '/api/v1/orgs/{org}/status-pages/{statusPageUid}/subscribers',
     pathParams: ['org', 'statusPageUid'],
+    queryParams: [],
+  },
+  suggestCheckGroupSlug: {
+    method: 'POST',
+    path: '/api/v1/orgs/{org}/check-groups/slug-suggestion',
+    pathParams: ['org'],
     queryParams: [],
   },
   switchChecksToAutoPlacement: {
@@ -2177,6 +2266,12 @@ export const OPERATIONS = {
     pathParams: ['uid'],
     queryParams: [],
   },
+  updateTeam: {
+    method: 'PATCH',
+    path: '/api/v1/orgs/{org}/teams/{team}',
+    pathParams: ['org', 'team'],
+    queryParams: [],
+  },
   uploadOrgLogo: {
     method: 'POST',
     path: '/api/v1/orgs/{org}/logo',
@@ -2247,6 +2342,10 @@ export type AddIncidentCommentBody = IncidentCommentRequest;
 
 export type AddIncidentCommentResponse = Event;
 
+export type AddIncidentTargetsBody = IncidentTargetsRequest;
+
+export type AddIncidentTargetsResponse = IncidentDetail;
+
 export type AddMemberBody = AddMemberRequest;
 
 export type AddMemberResponse = Member;
@@ -2258,6 +2357,8 @@ export type AddMemberContactResponse = AdminMemberContact;
 export type AddMyNotificationContactBody = AddNotificationContactRequest;
 
 export type AddMyNotificationContactResponse = NotificationRoute;
+
+export type AddTeamMemberResponse = Team;
 
 export type AiCheckContractBody = {
   /** What to watch, in plain words. */
@@ -2538,6 +2639,10 @@ export type CreateSupportMessageBody = CreateSupportMessageRequest;
 
 export type CreateSupportMessageResponse = SupportMessage;
 
+export type CreateTeamBody = CreateTeamRequest;
+
+export type CreateTeamResponse = Team;
+
 export type CreateTokenBody = CreateTokenRequest;
 
 export type CreateTokenResponseType = CreateTokenResponse;
@@ -2816,6 +2921,11 @@ export type GetOrgAvailabilityBucketsResponse = {
   [key: string]: unknown;
 };
 
+export type GetOrgDependencyGraphQuery = {
+  /** When true, checks with no dependency edges are included as edge-less nodes. Default false. */
+  includeIsolated?: boolean;
+};
+
 export type GetOrgDependencyGraphResponse = OrgDependencyGraphResponse;
 
 export type GetOrgParameterResponse = OrgParameter;
@@ -2838,6 +2948,8 @@ export type GetReportScheduleResponse = ReportSchedule;
 export type GetSchedulingLaneLoadResponse = LaneLoadResponse;
 
 export type GetSchedulingLaneLoadItem = WorkerLaneLoad;
+
+export type GetSchedulingReviewResponse = SchedulingReviewResponse;
 
 export type GetSeverityResponse = Severity;
 
@@ -2897,6 +3009,8 @@ export type GetSystemJobChainItem = AdminJob;
 export type GetSystemJobStatsResponse = JobsStatsResponse;
 
 export type GetSystemParameterResponse = SystemParameter;
+
+export type GetTeamResponse = Team;
 
 export type GetUsageResponse = UsageResponse;
 
@@ -2997,6 +3111,10 @@ export type ListCheckEventsQuery = {
 export type ListCheckEventsResponse = EventListResponse;
 
 export type ListCheckEventsItem = Event;
+
+export type ListCheckGroupTeamsResponse = CheckGroupTeamListResponse;
+
+export type ListCheckGroupTeamsItem = CheckGroupTeam;
 
 export type ListCheckGroupsResponse = CheckGroupListResponse;
 
@@ -3202,7 +3320,7 @@ export type ListIncidentPublicationsResponse = IncidentPublicationListResponse;
 export type ListIncidentPublicationsItem = IncidentPublication;
 
 export type ListIncidentsQuery = {
-  /** Filter by check UID or slug (comma-separated for multiple). At most 100 entries, empty and repeated ones included; more is a 400 VALIDATION_ERROR. Repeated identifiers are looked up once. */
+  /** Filter by check UID or slug (comma-separated for multiple). At most 100 entries, empty and repeated ones included; more is a 400 VALIDATION_ERROR. Repeated identifiers are looked up once. Also returns the declared incidents covering one of those checks, directly or through its check group. */
   checkUid?: string;
   /** Filter by state (comma-separated, e.g., "active,resolved") */
   state?: string;
@@ -3546,6 +3664,10 @@ export type ListSystemParametersResponse = SystemParameterListResponse;
 
 export type ListSystemParametersItem = SystemParameter;
 
+export type ListTeamsResponse = TeamListResponse;
+
+export type ListTeamsItem = Team;
+
 export type ListUserNotificationsQuery = {
   /** Filter by delivery status (e.g. sent, failed, skipped) */
   status?: string;
@@ -3664,6 +3786,8 @@ export type RejectMembershipRequestBody = RejectMembershipRequestRequest;
 
 export type ReleaseAdminEntitlementsResponse = AdminEntitlementsWriteResponse;
 
+export type RemoveIncidentTargetResponse = IncidentDetail;
+
 export type ReorderStatusPageResourcesBody = ReorderUidsRequest;
 
 export type ReorderStatusPageSectionsBody = ReorderUidsRequest;
@@ -3770,6 +3894,10 @@ export type SetSystemParameterBody = SetSystemParameterRequest;
 
 export type SetSystemParameterResponse = SystemParameter;
 
+export type SetTeamLinkBody = SetTeamLinkRequest;
+
+export type SetTeamLinkResponse = Team;
+
 export type Setup2FABody = Setup2FARequest;
 
 export type Setup2FAResponseType = Setup2FAResponse;
@@ -3799,6 +3927,10 @@ export type SubscribeToStatusPageResponse = {
   };
   [key: string]: unknown;
 };
+
+export type SuggestCheckGroupSlugBody = CheckGroupSlugSuggestionRequest;
+
+export type SuggestCheckGroupSlugResponse = CheckGroupSlugSuggestion;
 
 export type SwitchChecksToAutoPlacementBody = {
   /** Limit the switch to these checks, at most 1000 (more is a 400). Omit for every eligible check. */
@@ -3984,6 +4116,10 @@ export type UpdateStatusUpdateResponse = StatusUpdate;
 export type UpdateSupportThreadBody = UpdateSupportThreadRequest;
 
 export type UpdateSupportThreadResponse = SupportThread;
+
+export type UpdateTeamBody = UpdateTeamRequest;
+
+export type UpdateTeamResponse = Team;
 
 export type UploadOrgLogoResponse = OrgLogoResponse;
 
