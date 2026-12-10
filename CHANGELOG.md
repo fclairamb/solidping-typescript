@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0](https://github.com/fclairamb/solidping-typescript/compare/v0.5.0...v0.6.0) (2026-12-10)
+
+The client now follows the SolidPing API up to v0.67.0.
+
+### Features
+
+* **api:** availability: planned maintenance can be left out of availability. An availability bucket gains a `maintenance` status and counts the probes taken during a maintenance window (`maintenanceChecks`, `maintenanceFailures`); a status page sets it with `excludeMaintenance` in its availability settings, and an organization for its dashboards with `availabilityExcludeMaintenance` (`getOrgSettings`, `updateOrgSettings`) ([#26](https://github.com/fclairamb/solidping-typescript/issues/26))
+* **api:** SolidPing API bumped from v0.66.0 to [v0.67.0](https://github.com/fclairamb/solidping-typescript/commit/a5da3049841e4223c31d0c7754f308ffa99dd1de) ([#26](https://github.com/fclairamb/solidping-typescript/issues/26))
+
 ## [0.5.0](https://github.com/fclairamb/solidping-typescript/compare/v0.4.0...v0.5.0) (2026-12-08)
 
 The client now follows the SolidPing API up to v0.66.0.
