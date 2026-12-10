@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/fclairamb/solidping-typescript/compare/v0.6.0...v0.7.0) (2026-12-10)
+
+The client now follows the SolidPing API up to v0.67.1.
+
+### Features
+
+* **api:** org settings: `availabilityExcludeMaintenance` now also applies to the availability API, badges and the uptime report email, not only the dashboard; status pages and SLOs keep their own setting (documentation of the field updated) ([#28](https://github.com/fclairamb/solidping-typescript/issues/28))
+* **api:** SolidPing API bumped from v0.67.0 to [v0.67.1](https://github.com/fclairamb/solidping-typescript/commit/dc84ec3fb11374eea1108e1254375f35f146e6c9) ([#28](https://github.com/fclairamb/solidping-typescript/issues/28))
+
 ## [0.6.0](https://github.com/fclairamb/solidping-typescript/compare/v0.5.0...v0.6.0) (2026-12-10)
 
 The client now follows the SolidPing API up to v0.67.0.
@@ -23,7 +32,6 @@ The client now follows the SolidPing API up to v0.66.0.
 * **api:** SolidPing API bumped from v0.65.0 to [v0.66.0](https://github.com/fclairamb/solidping-typescript/commit/0864124ba7ba5d8617fed825b2a92cb7e03cd088) ([#24](https://github.com/fclairamb/solidping-typescript/issues/24))
 
 ## [0.4.0](https://github.com/fclairamb/solidping-typescript/compare/v0.3.0...v0.4.0) (2026-12-06)
-
 
 The client now follows the SolidPing API up to v0.65.0.
 
