@@ -3611,7 +3611,7 @@ export interface OrgSettingsResponse {
   inheritingCheckCount: number;
   /** Organization default for path-trace-on-failure. Applies to every check whose own `tracerouteOnFailure` is `inherit`. True when the organization has never set it. */
   tracerouteOnFailure: boolean;
-  /** Whether the dashboard availability surfaces (glance strips, the 24h / 7d / 30d tiles, the check page strip and table) leave probes recorded during an active maintenance window out. True when the organization has never set it. Badges and the uptime report keep counting maintenance probes. */
+  /** Whether the organization's availability figures leave probes recorded during an active maintenance window out: the dashboard (glance strips, the 24h / 7d / 30d tiles, the check page strip and table), the availability API, badges and the uptime report email. True when the organization has never set ... */
   availabilityExcludeMaintenance: boolean;
   /** Organization default reminder interval in seconds for every check whose own `reminderIntervalSeconds` is `null`. 0 (off) when the organization has never set it. */
   reminderIntervalSeconds: number;
