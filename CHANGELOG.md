@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/fclairamb/solidping-typescript/compare/v0.6.0...v0.7.0) (2026-12-10)
+
+
+### Features
+
+* **api:** update dependency fclairamb/solidping to v0.67.1 ([#28](https://github.com/fclairamb/solidping-typescript/issues/28)) ([dc84ec3](https://github.com/fclairamb/solidping-typescript/commit/dc84ec3fb11374eea1108e1254375f35f146e6c9))
+
 ## [0.6.0](https://github.com/fclairamb/solidping-typescript/compare/v0.5.0...v0.6.0) (2026-12-10)
 
 The client now follows the SolidPing API up to v0.67.0.
