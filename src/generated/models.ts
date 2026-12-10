@@ -411,10 +411,14 @@ export interface AvailabilityBucket {
   totalChecks: number;
   /** Probes counted as up (up + warning). */
   successfulChecks: number;
-  /** The shared availability colour vocabulary — the same classifier the public status page and the badge uptime bar use, including the small-bucket guard (a cell with exactly one failed sample is never "down"). */
-  status: 'up' | 'degraded' | 'down' | 'noData' | (string & {});
+  /** The shared availability colour vocabulary — the same classifier the public status page and the badge uptime bar use, including the small-bucket guard (a cell with exactly one failed sample is never "down"). `maintenance` is a cell measured only during an active maintenance window, or that failed ... */
+  status: 'up' | 'degraded' | 'down' | 'noData' | 'maintenance' | (string & {});
   /** Mean response time of the cell's probes; omitted when none carried one. */
   avgDurationMs?: number;
+  /** Probes of the cell recorded during an active maintenance window. Omitted when zero or when the organization does not exclude maintenance; then totalChecks / successfulChecks / availabilityPct already leave them out. */
+  maintenanceChecks?: number;
+  /** How many of `maintenanceChecks` failed. Omitted when zero. */
+  maintenanceFailures?: number;
   [key: string]: unknown;
 }
 
@@ -453,6 +457,8 @@ export interface AvailabilitySettings {
   thresholdUp?: number;
   /** Amber floor — pct >= this (and < thresholdUp) renders "degraded"; below it renders "down", subject to the small-bucket calibration guard (a single failed sample never renders down). Default 99.0. */
   thresholdDegraded?: number;
+  /** Leave the probes recorded during an active maintenance window out of the page's availability bars and percentages. A bar that failed only during maintenance, or was measured only during it, renders "maintenance". Default true. */
+  excludeMaintenance?: boolean;
   [key: string]: unknown;
 }
 
@@ -735,10 +741,14 @@ export interface CheckAvailabilityBucketsResponse {
     totalChecks: number;
     /** Probes counted as up (up + warning). */
     successfulChecks: number;
-    /** The shared availability colour vocabulary — the same classifier the public status page and the badge uptime bar use, including the small-bucket guard (a cell with exactly one failed sample is never "down"). */
-    status: 'up' | 'degraded' | 'down' | 'noData' | (string & {});
+    /** The shared availability colour vocabulary — the same classifier the public status page and the badge uptime bar use, including the small-bucket guard (a cell with exactly one failed sample is never "down"). `maintenance` is a cell measured only during an active maintenance window, or that failed ... */
+    status: 'up' | 'degraded' | 'down' | 'noData' | 'maintenance' | (string & {});
     /** Mean response time of the cell's probes; omitted when none carried one. */
     avgDurationMs?: number;
+    /** Probes of the cell recorded during an active maintenance window. Omitted when zero or when the organization does not exclude maintenance; then totalChecks / successfulChecks / availabilityPct already leave them out. */
+    maintenanceChecks?: number;
+    /** How many of `maintenanceChecks` failed. Omitted when zero. */
+    maintenanceFailures?: number;
     [key: string]: unknown;
   };
   /** The resolved cell width in seconds (always a multiple of 3600). */
@@ -3601,6 +3611,8 @@ export interface OrgSettingsResponse {
   inheritingCheckCount: number;
   /** Organization default for path-trace-on-failure. Applies to every check whose own `tracerouteOnFailure` is `inherit`. True when the organization has never set it. */
   tracerouteOnFailure: boolean;
+  /** Whether the dashboard availability surfaces (glance strips, the 24h / 7d / 30d tiles, the check page strip and table) leave probes recorded during an active maintenance window out. True when the organization has never set it. Badges and the uptime report keep counting maintenance probes. */
+  availabilityExcludeMaintenance: boolean;
   /** Organization default reminder interval in seconds for every check whose own `reminderIntervalSeconds` is `null`. 0 (off) when the organization has never set it. */
   reminderIntervalSeconds: number;
   /** Origins allowed to frame this organization's public status pages, rendered into the page's `Content-Security-Policy: frame-ancestors` after `'self'`. Empty when only the SolidPing origin itself may frame them. See the security headers documentation. */
@@ -5167,6 +5179,8 @@ export interface UpdateOrgSettingsRequest {
   defaultEscalationPolicyUid?: string;
   /** Sets the organization default for path-trace-on-failure. Omit to leave unchanged. */
   tracerouteOnFailure?: boolean;
+  /** Sets whether the dashboard availability surfaces leave planned maintenance probes out. Omit to leave unchanged. */
+  availabilityExcludeMaintenance?: boolean;
   /** Sets the organization default reminder interval: 0 turns reminders off, otherwise 900 to 86400 seconds. Any other value is a 400 `VALIDATION_ERROR` naming the field. Omit to leave unchanged. */
   reminderIntervalSeconds?: number;
   /** Replaces the list of origins allowed to frame this organization's public status pages. Each entry must be a scheme and host (`https://intranet.acme.com`, optionally with a port, or a leading `*.` wildcard label such as `https://*.acme.com`); paths, queries, a bare `*`, CSP keywords, whitespace and ... */
