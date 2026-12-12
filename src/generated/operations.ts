@@ -165,6 +165,7 @@ import type {
   LabelSuggestion,
   LabelSuggestionListResponse,
   LaneLoadResponse,
+  LastSchedulingReviewResponse,
   LimitsResponse,
   LoginRequest,
   LoginResponse,
@@ -729,6 +730,7 @@ export const OPERATIONS = {
     pathParams: ['org', 'uid'],
     queryParams: [],
   },
+  deleteMe: { method: 'DELETE', path: '/api/v1/auth/me', pathParams: [], queryParams: [] },
   deleteOncallOverride: {
     method: 'DELETE',
     path: '/api/v1/orgs/{org}/on-call-schedules/{uid}/overrides/{overrideUid}',
@@ -868,6 +870,7 @@ export const OPERATIONS = {
     pathParams: ['org'],
     queryParams: [],
   },
+  exportMe: { method: 'GET', path: '/api/v1/auth/me/export', pathParams: [], queryParams: [] },
   generateStatusPageKioskToken: {
     method: 'POST',
     path: '/api/v1/orgs/{org}/status-pages/{statusPageUid}/kiosk-token',
@@ -1061,6 +1064,12 @@ export const OPERATIONS = {
     method: 'GET',
     path: '/api/v1/orgs/{org}/jobs/stats',
     pathParams: ['org'],
+    queryParams: [],
+  },
+  getLastSchedulingReview: {
+    method: 'GET',
+    path: '/api/mgmt/scheduling/review/last',
+    pathParams: [],
     queryParams: [],
   },
   getLimits: { method: 'GET', path: '/api/mgmt/limits', pathParams: [], queryParams: [] },
@@ -2656,6 +2665,12 @@ export type DeclareIncidentBody = DeclareIncidentRequest;
 
 export type DeclareIncidentResponse = IncidentDetail;
 
+export type DeleteMeBody = {
+  /** The account's email, typed again to confirm. */
+  email: string;
+  [key: string]: unknown;
+};
+
 export type DeleteOrgBody = DeleteOrgRequest;
 
 export type DeleteOrgResponse = LoginResponse;
@@ -2687,6 +2702,8 @@ export type ExchangeHandoffCodeBody = HandoffExchangeRequest;
 export type ExchangeHandoffCodeResponse = HandoffExchangeResponse;
 
 export type ExportManifestResponse = Record<string, unknown>;
+
+export type ExportMeResponse = Record<string, unknown>;
 
 export type GenerateStatusPageKioskTokenResponse = {
   /** The plaintext kiosk token. Append it to the TV URL as the `kiosk` query parameter. */
@@ -2876,6 +2893,8 @@ export type GetInviteResponse = InviteInfoResponse;
 export type GetJobResponse = JobResponse;
 
 export type GetJobStatsResponse = JobsStatsResponse;
+
+export type GetLastSchedulingReviewResponse = LastSchedulingReviewResponse;
 
 export type GetLimitsResponse = LimitsResponse;
 
