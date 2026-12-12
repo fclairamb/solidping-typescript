@@ -2909,6 +2909,36 @@ export interface LastResultListItem {
   [key: string]: unknown;
 }
 
+/** The region verdicts of the last daily scheduling review. */
+export interface LastSchedulingReview {
+  at?: string;
+  regions?: Array<{
+    /** Job region; empty for region-less jobs. */
+    region?: string;
+    verdict?: 'add' | 'remove' | 'ok' | 'unknown' | (string & {});
+    adviceCode?: SchedulingAdviceCode;
+    advice?: string;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+}
+
+export interface LastSchedulingReviewResponse {
+  data?: {
+    at?: string;
+    regions?: Array<{
+      /** Job region; empty for region-less jobs. */
+      region?: string;
+      verdict?: 'add' | 'remove' | 'ok' | 'unknown' | (string & {});
+      adviceCode?: SchedulingAdviceCode;
+      advice?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  } | null;
+  [key: string]: unknown;
+}
+
 /** Concurrency section of the limits response. */
 export interface LimitsConcurrency {
   enabled: boolean;
@@ -4251,6 +4281,17 @@ export interface SLOWindow {
   [key: string]: unknown;
 }
 
+/** The advice of a region as a code, for a client to word it. */
+export type SchedulingAdviceCode =
+  | 'no_worker'
+  | 'pool_unreported'
+  | 'raise_pool'
+  | 'add_worker'
+  | 'remove_worker'
+  | 'lower_pool'
+  | 'ok'
+  | (string & {});
+
 export interface SchedulingLoadStats {
   mean?: number;
   peak?: number;
@@ -4272,6 +4313,23 @@ export interface SchedulingRegionSizing {
   verdict?: 'add' | 'remove' | 'ok' | 'unknown' | (string & {});
   recommendedCapacity?: number;
   advice?: string;
+  adviceCode?: SchedulingAdviceCode;
+  /** Pool each worker should get (adviceCode raise_pool or lower_pool). */
+  poolPerWorker?: number;
+  /** Runners left once the largest worker is gone (adviceCode remove_worker). */
+  capacityWithoutLargest?: number;
+  /** Runners still needed once the largest worker is gone (adviceCode remove_worker). */
+  neededWithoutLargest?: number;
+  /** The most loaded seconds of the hour, busiest first. */
+  busiestSeconds?: Array<{
+    /** Second of the hour, 0 to 3599. */
+    second?: number;
+    /** Busy runners during that second. */
+    load?: number;
+    [key: string]: unknown;
+  }>;
+  /** The busiest second of each minute of the hour (60 values). */
+  minutePeaks?: Array<number>;
   [key: string]: unknown;
 }
 
