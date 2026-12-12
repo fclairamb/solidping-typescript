@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0](https://github.com/fclairamb/solidping-typescript/compare/v0.7.0...v0.8.0) (2026-12-12)
+
+The client now follows the SolidPing API up to v0.68.0.
+
+### Features
+
+* **api:** account: a user can export their data (`exportMe`) and delete their account, confirming with their email (`deleteMe`) ([#31](https://github.com/fclairamb/solidping-typescript/issues/31))
+* **api:** scheduling: a super admin can read the verdicts of the last daily scheduling review per region (`getLastSchedulingReview`); a region's advice comes as a code to word on the client side (`adviceCode`), with the pool per worker, the capacity left without the largest worker, and the busiest seconds and minute peaks of the hour ([#31](https://github.com/fclairamb/solidping-typescript/issues/31))
+* **api:** SolidPing API bumped from v0.67.1 to [v0.68.0](https://github.com/fclairamb/solidping-typescript/commit/ff5de40afcad68abf4893a27eafdd1abf80a4970) ([#31](https://github.com/fclairamb/solidping-typescript/issues/31))
+
 ## [0.7.0](https://github.com/fclairamb/solidping-typescript/compare/v0.6.0...v0.7.0) (2026-12-10)
 
 The client now follows the SolidPing API up to v0.67.1.
