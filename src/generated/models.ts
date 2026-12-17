@@ -1318,11 +1318,7 @@ export interface ComponentChange {
 
 /** Impact level an incident declares on a status page component, worst last. While the incident is open, a declared level replaces the component's live status on the public page and in the page rollup (`degraded_performance` → degraded, `partial_outage` → partial, `major_outage` → down). Uptime ... */
 export type ComponentImpact =
-  | 'operational'
-  | 'degraded_performance'
-  | 'partial_outage'
-  | 'major_outage'
-  | (string & {});
+  'operational' | 'degraded_performance' | 'partial_outage' | 'major_outage' | (string & {});
 
 export interface ComponentImpactRequest {
   /** A resource of the publication's status page. Any other UID is refused with 422 VALIDATION_ERROR. */
